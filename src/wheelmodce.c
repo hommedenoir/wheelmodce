@@ -11,7 +11,7 @@
 #include "buttons.h"
 
 typedef unsigned char u8;
-#define VERSION "1.0.0-beta.3"
+#define VERSION "1.0.0-beta"
 
 /* ---------- car / ped layout (same in GTAIV.exe 1.0.7.0 and EFLC.exe 1.1.2.0, from IV-SDK) ---- */
 #define V_MATRIX     0x20     /* CEntity::m_pMatrix, position at +0x30 */
@@ -67,7 +67,7 @@ static struct {
     float rot_deg,ratio,quick,steer_dz,pedal_dz,pedal_sat,reverse_speed;
     int btn_up,btn_down;
     int sequential, patch_gearbox, manual_clutch, throttle_cut, shift_ms; float clutch_in;
-    int takeover_on_move, debug_log, ffb_log, show_hud, show_inputs; float hud_scale, hud_x, hud_y;
+    int takeover_on_move, debug_log, ffb_log, show_hud, show_inputs, hud_hidden; float hud_scale, hud_x, hud_y;
     int ffb_on, ffb_invert, air_light; float ffb_gain, spring_min, spring_max, spring_full, damper_max, damper_min, damper_fade,
           lock_str, sat_damp, sat_wheel_deg, sat_gain, sat_full, sat_peak, detail_gain, coll_gain, coll_g;
 } C;
@@ -102,9 +102,9 @@ static const char *DEFAULT_INI =
 "; Wheel buttons (Button1..Button32) and D-pad (PovUp, PovRight, PovDown, PovLeft). The gear display shows the number\r\n"
 "; of the last button you pressed for 3 seconds (D-pad = P1 up, P2 right, P3 down, P4 left).\r\n"
 "; Actions: none, Horn, Hazards, IndicatorLeft, IndicatorRight, Headlights (auto/on/off), Siren, InteriorLight,\r\n"
-";          WheelOnOff (same as F7), InputsOnOff (input bars on the display), Key:<key> = hold that key,\r\n"
+";          WheelOnOff (same as F7), InputsOnOff (display: everything -> gear only -> off), Key:<key> = hold that key,\r\n"
 ";          e.g. Key:Up (phone), Key:V (camera), Key:F (get out)\r\n"
-"; Thrustmaster T248: buttons not listed here use the T248 layout (Cross = siren, Share = input bars, Options = get out,\r\n"
+"; Thrustmaster T248: buttons not listed here use the T248 layout (Cross = siren, Share = display mode, Options = get out,\r\n"
 ";   L2 = headlights, PS = camera, E+ = phone, L3 = horn). Set a button to none to switch its action off.\r\n"
 "HornKey=G   ; the game's horn key (GTA IV settings > controls)\r\n"
 "PovUp=Hazards\r\nPovRight=IndicatorRight\r\nPovDown=none\r\nPovLeft=IndicatorLeft\r\n"
@@ -362,9 +362,10 @@ void __cdecl wm_post(u8 *veh){
     if(C.show_hud){ static int tried; if(!tried){ char st[120]; tried=1;
             if(hud_install(g_pdev,st,sizeof st)) logl("Gear display ready",0); else logl("Gear display not available: ",st); }
         HUD.gear=s_sel; HUD.maxgear=maxg; HUD.speed_kmh=s_speed*3.6f; HUD.revs=*(float*)(veh+V_GEAR+4); HUD.scale=C.hud_scale; HUD.posx=C.hud_x; HUD.posy=C.hud_y;
-        if(buttons_inputs_toggle()) C.show_inputs=!C.show_inputs;
+        if(buttons_inputs_toggle()){                 /* Share/Create: everything -> gear display only -> nothing -> everything */
+            if(!C.hud_hidden&&C.show_inputs) C.show_inputs=0; else if(!C.hud_hidden) C.hud_hidden=1; else { C.hud_hidden=0; C.show_inputs=1; } }
         HUD.show_inputs=C.show_inputs; HUD.in_t=inT; HUD.in_b=inB; HUD.in_c=inC; HUD.ffb=ffb_last_force(); HUD.steer=inS; HUD.last_btn=(buttons_last_pressed()&&GetTickCount()-buttons_last_time()<3000)?buttons_last_pressed():0;
-        HUD.visible=1; g_post_ms=GetTickCount(); }
+        HUD.visible=!C.hud_hidden; g_post_ms=GetTickCount(); }
     { static DWORD chk; static int said; if(C.show_hud&&!said){ if(!chk) chk=GetTickCount()+5000; else if(GetTickCount()>chk){ char b[80], n[12];
           int d_,sc_,es_; char b2[200];
           b[0]=0; u_cat(b,80,"Gear display: drawn "); u_dec(n,(unsigned)hud_frames()); u_cat(b,80,n); u_cat(b,80," times in 5 s"); logl(b,0);

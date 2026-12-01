@@ -12,7 +12,7 @@ without IV-SDK .NET, ScriptHook or an ASI loader.
 **Install:** copy the two files next to GTAIV.exe / EFLC.exe, run the patcher once (see INSTALL.txt).
 **Uninstall:** `WheelModCE-Patcher.exe restore`.
 
-Tested with a Thrustmaster T248 in The Lost and Damned (EFLC 1.1.2.0). Other wheels and game versions:
+Tested with a Thrustmaster T248 in GTA IV (1.0.7.0) and The Lost and Damned (EFLC 1.1.2.0). Other wheels and game versions:
 please report how it goes, with your `WheelModCE.log`.
 
 Written with AI assistance (Claude), tested by hand. Licence: PolyForm Noncommercial 1.0.0.

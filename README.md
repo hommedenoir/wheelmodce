@@ -8,7 +8,7 @@ the game by *signature scanning* (searching for known pieces of code) instead of
 not tied to one exe version. Sister project of [wheelmodIV](https://github.com/hommedenoir/wheelmodiv),
 which runs on IV-SDK .NET.
 
-> **1.0.0 beta.** Driven with a Thrustmaster T248 in The Lost and Damned (EFLC.exe 1.1.2.0).
+> **1.0.0 beta.** Driven with a Thrustmaster T248 in GTA IV (1.0.7.0) and The Lost and Damned (EFLC.exe 1.1.2.0).
 > Other wheels and game versions: reports are very welcome (open an issue with your wheel and the log).
 
 ## Features
@@ -21,7 +21,8 @@ which runs on IV-SDK .NET.
 - **Force feedback**: centring, damping, soft lock at the car's steering lock, tyre force that builds in
   corners and goes light when the front slides or leaves the ground, bumps, crash jolts.
 - **Gear display** (bottom right): gear, speed in km/h, rev bar that turns red at the limiter.
-  Optional input bars (clutch, brake, throttle, force, steering). Position and size adjustable.
+  Optional input bars (clutch, brake, throttle, force, steering). Position and size adjustable;
+  a wheel button cycles everything / gear display only / off.
 - **Wheel buttons**: horn, hazards, indicators, headlights (auto/on/off), siren, interior light,
   wheel on/off, input bars on/off, or any keyboard key (phone, camera, get out, ...).
   Thrustmaster T248 owners get a ready layout: see [docs/T248-WheelModCE-mapping.png](docs/T248-WheelModCE-mapping.png).
@@ -35,7 +36,7 @@ which runs on IV-SDK .NET.
 | exe | version | status |
 |---|---|---|
 | EFLC.exe (TLAD / TBoGT) | 1.1.2.0 | tested in game |
-| GTAIV.exe | 1.0.7.0 | all signatures found in the file; in-game test pending |
+| GTAIV.exe | 1.0.7.0 | tested in game |
 | GTAIV.exe | 1.0.8.0 | not tested |
 | GTAIV.exe Complete Edition (Steam / Rockstar Launcher) | 1.2.0.x | not tested |
 

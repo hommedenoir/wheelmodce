@@ -7,7 +7,7 @@ First public test release.
 - Sequential gearbox on the paddles; GTA's shifting off for the player's car only
 - Force feedback (DirectInput constant force), car motion measured over time windows
 - Gear display (Direct3D 9), optional input bars, adjustable position/size
-- Wheel buttons: horn, hazards, indicators, headlights, siren, interior light, wheel on/off, input bars on/off, keyboard keys
+- Wheel buttons: horn, hazards, indicators, headlights, siren, interior light, wheel on/off, display mode (all / gear only / off), keyboard keys
 - Ready button layout for the Thrustmaster T248 (mapping picture in docs/)
 - Cars and motorbikes
-- Tested in The Lost and Damned (EFLC 1.1.2.0) with a Thrustmaster T248
+- Tested in GTA IV (1.0.7.0) and The Lost and Damned (EFLC 1.1.2.0) with a Thrustmaster T248

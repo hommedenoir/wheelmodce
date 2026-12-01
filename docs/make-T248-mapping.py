@@ -48,7 +48,7 @@ right(97,145,'[L1]  left paddle','Shift down')
 T(97,250,'[D-Up]',WHITE,anchor='ra');   T(97,259,'Hazard lights',RED,anchor='ra')
 T(97,269,'[D-Left]',WHITE,anchor='ra'); T(97,278,'Left indicator',RED,anchor='ra')
 T(97,288,'[D-Right]',WHITE,anchor='ra'); T(97,297,'Right indicator',RED,anchor='ra')
-right(97,327,'[Share / Create]','Show / hide input bars')
+right(97,327,'[Share / Create]','Display: all / gear only / off')
 # right side
 left(562,145,'[R1]  right paddle','Shift up')
 left(562,204,'[E+]','Phone')
