@@ -1,0 +1,35 @@
+[size=5][b]WheelModCE[/b][/size]
+Steering wheel, pedals, manual gearbox and force feedback for GTA IV and Episodes from Liberty City - without IV-SDK .NET, ScriptHook or an ASI loader.
+
+[b]Features[/b]
+[list]
+[*]Any wheel Windows sees as a game controller (auto-detected; Xbox pads are never taken, so your controller keeps working)
+[*]Steering matched to each car's steering lock, throttle, brake, optional clutch pedal
+[*]Sequential gearbox on the paddles (R - N - 1 - 2 ...): GTA stops shifting [i]your[/i] car, traffic shifts as normal
+[*]Force feedback: centring, weight in corners, goes light when the front slides or leaves the ground, bumps, crash jolts
+[*]Gear / speed / rev display with shift light, optional input bars; position and size adjustable
+[*]Wheel buttons: horn, indicators, hazards, headlights, siren, interior light, wheel on/off, or any keyboard key
+[*]Cars and motorbikes
+[*]F7 = wheel on/off
+[/list]
+
+[b]How it works[/b]
+A small patcher adds one line to GTAIV.exe / EFLC.exe so the game loads WheelModCE.dll by itself. The game's own code is not changed, a backup is made, and "WheelModCE-Patcher.exe restore" puts the original back. The mod finds what it needs in the game by signature scanning instead of fixed addresses.
+
+[b]Install[/b]
+[list=1]
+[*]Close the game
+[*]Copy WheelModCE-Patcher.exe and WheelModCE.dll next to GTAIV.exe (TLAD/TBoGT: next to EFLC.exe)
+[*]Run WheelModCE-Patcher.exe once
+[*]Start the game, sit in a car, move the wheel
+[/list]
+Thrustmaster: put "Overall strength" and "Constant" at 100% in the Control Panel and tune FfbGain in WheelModCE.ini.
+
+[b]Tested[/b]
+Thrustmaster T248 in The Lost and Damned (EFLC.exe 1.1.2.0). Other wheels and game versions: please post your experience together with WheelModCE.log.
+
+[b]Source[/b]
+github.com/hommedenoir/wheelmodce - PolyForm Noncommercial 1.0.0.
+Sister mod for IV-SDK .NET users: WheelModIV.
+
+This mod was written with AI assistance (Claude) and tested by hand.

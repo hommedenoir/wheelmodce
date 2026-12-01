@@ -11,7 +11,7 @@
 #include "buttons.h"
 
 typedef unsigned char u8;
-#define VERSION "0.6"
+#define VERSION "1.0.0-beta"
 
 /* ---------- car / ped layout (same in GTAIV.exe 1.0.7.0 and EFLC.exe 1.1.2.0, from IV-SDK) ---- */
 #define V_MATRIX     0x20     /* CEntity::m_pMatrix, position at +0x30 */
@@ -96,8 +96,8 @@ static const char *DEFAULT_INI =
 "ThrottleCut=1\r\nShiftTimeMs=150\r\n"
 "\r\n[Behaviour]\r\n"
 "TakeOverOnlyWhenMoved=1   ; the wheel takes over the car once you move it, so a controller still works\r\n"
-"DebugLog=1   ; 1 = write what the car does twice a second to WheelModCE-drive.log (for testing)\r\n"
-"FfbLog=1   ; 1 = write every part of the force 25 times a second to WheelModCE-ffb.log (for testing)\r\n"
+"DebugLog=0   ; 1 = write what the car does twice a second to WheelModCE-drive.log (for testing)\r\n"
+"FfbLog=0   ; 1 = write every part of the force 25 times a second to WheelModCE-ffb.log (for testing)\r\n"
 "\r\n[ButtonMap]\r\n"
 "; Wheel buttons (Button1..Button32) and D-pad (PovUp, PovRight, PovDown, PovLeft). The gear display shows the number\r\n"
 "; of the last button you pressed for 3 seconds (D-pad = P1 up, P2 right, P3 down, P4 left).\r\n"
@@ -112,7 +112,7 @@ static const char *DEFAULT_INI =
 "HudY=88.5   ; 0 = top, 100 = bottom. Example: HudX=50 HudY=92 = bottom middle, clear of the radar and the phone\r\n"
 "ShowInputs=0   ; 1 = bars for clutch (blue), brake (red), throttle (green), force feedback (orange) and steering next to the display\r\n"
 "\r\n[ForceFeedback]\r\n"
-"FfbEnabled=1\r\nFfbGain=1   ; overall strength of everything below\r\n"
+"FfbEnabled=1\r\nFfbGain=0.4   ; overall strength. Tested with the Thrustmaster panel at 100% (Overall + Constant). Raise it if the wheel feels loose\r\n"
 "FfbInvert=0   ; set to 1 if the wheel pushes AWAY from the centre instead of towards it\r\n"
 "SpringMin=0.2   ; centring force when standing still (0..1)\r\nSpringMax=0.7   ; centring at speed (0..1)\r\nSpringFullSpeed=30   ; m/s\r\n"
 "DamperMax=0.8   ; heaviness when standing still (0..1)\r\nDamperMin=0.18   ; heaviness at speed\r\nDamperFadeSpeed=15   ; m/s\r\n"
@@ -154,10 +154,10 @@ static void load_settings(void){
     C.clutch_in=ini_f("Gearbox","ClutchInTime",0.35f); C.throttle_cut=ini_i("Gearbox","ThrottleCut",1); C.shift_ms=ini_i("Gearbox","ShiftTimeMs",150);
     C.takeover_on_move=ini_i("Behaviour","TakeOverOnlyWhenMoved",1);
     buttons_load(g_ini);
-    C.debug_log=ini_i("Behaviour","DebugLog",1);
-    C.ffb_log=ini_i("Behaviour","FfbLog",1);
+    C.debug_log=ini_i("Behaviour","DebugLog",0);
+    C.ffb_log=ini_i("Behaviour","FfbLog",0);
     C.show_hud=ini_i("Display","ShowHud",1); C.hud_scale=ini_f("Display","HudScale",1); C.hud_x=ini_f("Display","HudX",91.9f); C.hud_y=ini_f("Display","HudY",88.5f); C.show_inputs=ini_i("Display","ShowInputs",0);
-    C.ffb_on=ini_i("ForceFeedback","FfbEnabled",1); C.ffb_gain=ini_f("ForceFeedback","FfbGain",1); C.ffb_invert=ini_i("ForceFeedback","FfbInvert",0);
+    C.ffb_on=ini_i("ForceFeedback","FfbEnabled",1); C.ffb_gain=ini_f("ForceFeedback","FfbGain",0.4f); C.ffb_invert=ini_i("ForceFeedback","FfbInvert",0);
     C.spring_min=ini_f("ForceFeedback","SpringMin",0.2f); C.spring_max=ini_f("ForceFeedback","SpringMax",0.7f); C.spring_full=ini_f("ForceFeedback","SpringFullSpeed",30);
     C.damper_max=ini_f("ForceFeedback","DamperMax",0.8f); C.damper_min=ini_f("ForceFeedback","DamperMin",0.18f); C.damper_fade=ini_f("ForceFeedback","DamperFadeSpeed",15);
     C.lock_str=ini_f("ForceFeedback","SoftLockStrength",1); C.sat_gain=ini_f("ForceFeedback","SatGain",0.8f); C.sat_damp=ini_f("ForceFeedback","SatDamping",0.6f); C.sat_wheel_deg=ini_f("ForceFeedback","SatWheelDeg",45); C.sat_full=ini_f("ForceFeedback","SatFullSpeed",12);

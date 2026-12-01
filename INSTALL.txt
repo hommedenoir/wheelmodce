@@ -1,0 +1,40 @@
+WheelModCE 1.0.0 beta - install
+================================
+
+You need: GTA IV and/or Episodes from Liberty City, and a steering wheel.
+No IV-SDK .NET, ScriptHook or ASI loader needed.
+
+1. Close the game.
+
+2. Copy WheelModCE-Patcher.exe and WheelModCE.dll into the game folder,
+   next to GTAIV.exe (for TLAD / TBoGT: next to EFLC.exe).
+
+3. Double-click WheelModCE-Patcher.exe.
+   It should say "patched" and "Backup saved as ...". Press Enter.
+   (Windows or your antivirus may warn: the patcher is unsigned and edits an exe.
+    The source code is on GitHub.)
+
+4. Start the game, sit in a car, move the wheel: it takes over.
+   Shift with the paddles: right = up, left = down. From 1st: left once = N,
+   again when (nearly) stopped = R.
+   F7 = wheel on/off.
+
+5. Settings: WheelModCE.ini in the same folder (made on first start).
+   Changes are read when the game starts.
+
+Thrustmaster wheels: the mod sends "Constant" forces. In the Thrustmaster Control
+Panel set "Overall strength" and "Constant" to 100% and adjust FfbGain in the ini
+instead. Close the Control Panel before starting the game.
+Other brands: set the wheel's own force strength high and tune with FfbGain.
+
+If the wheel pushes AWAY from the centre: set FfbInvert=1.
+Steering too quick or slow: SteeringRatio (lower = quicker).
+
+After a Steam update or "verify files" the patch may be gone: run the patcher again.
+
+Uninstall: open a command window in the game folder and run
+    WheelModCE-Patcher.exe restore
+(or delete GTAIV.exe and rename GTAIV.exe.wmbak to GTAIV.exe), then delete WheelModCE.dll.
+
+Problems: WheelModCE.log in the game folder says what the mod found and did.
+Please open an issue on GitHub with your wheel model and that log.

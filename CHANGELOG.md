@@ -1,0 +1,12 @@
+# Changelog
+
+## 1.0.0-beta (2026-12-01)
+First public test release.
+- Patcher: adds WheelModCE.dll to GTAIV.exe / EFLC.exe, backup + restore
+- Steering, throttle, brake, clutch; any wheel (auto-detect)
+- Sequential gearbox on the paddles; GTA's shifting off for the player's car only
+- Force feedback (DirectInput constant force), car motion measured over time windows
+- Gear display (Direct3D 9), optional input bars, adjustable position/size
+- Wheel buttons: horn, hazards, indicators, headlights, siren, interior light, wheel on/off, keyboard keys
+- Cars and motorbikes
+- Tested in The Lost and Damned (EFLC 1.1.2.0) with a Thrustmaster T248
