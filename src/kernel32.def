@@ -20,3 +20,8 @@ ExitProcess@4
 DisableThreadLibraryCalls@4
 GetLastError@0
 GetLocalTime@4
+VirtualProtect@16
+GetTickCount@0
+GetPrivateProfileStringA@24
+FlushInstructionCache@12
+GetCurrentProcess@0

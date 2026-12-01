@@ -40,4 +40,14 @@ __declspec(dllimport) void WINAPI ExitProcess(unsigned);
 __declspec(dllimport) BOOL WINAPI DisableThreadLibraryCalls(HMODULE);
 __declspec(dllimport) DWORD WINAPI GetLastError(void);
 __declspec(dllimport) void WINAPI GetLocalTime(void*);
+#define PAGE_EXECUTE_READWRITE 0x40
+__declspec(dllimport) BOOL WINAPI VirtualProtect(void*,unsigned long,DWORD,DWORD*);
+__declspec(dllimport) DWORD WINAPI GetTickCount(void);
+__declspec(dllimport) DWORD WINAPI GetPrivateProfileStringA(const char*,const char*,const char*,char*,DWORD,const char*);
+__declspec(dllimport) BOOL WINAPI FlushInstructionCache(HANDLE,const void*,unsigned long);
+__declspec(dllimport) HANDLE WINAPI GetCurrentProcess(void);
+/* winmm joystick API */
+__declspec(dllimport) unsigned WINAPI joyGetNumDevs(void);
+__declspec(dllimport) unsigned WINAPI joyGetDevCapsW(unsigned,void*,unsigned);
+__declspec(dllimport) unsigned WINAPI joyGetPosEx(unsigned,void*);
 #endif

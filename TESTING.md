@@ -1,21 +1,22 @@
-# Testing build 0.1 - step by step
+# Testing build 0.2 - step by step
 
-Use the spare install in **D:\222222** for this, not your main game.
+Use the spare install in **D:\\222222**. The exes there are already patched from build 0.1, so you only
+need the new WheelModCE.dll (already copied in if Claude did it for you).
 
-1. Copy `bin\WheelModCE-Patcher.exe` and `bin\WheelModCE.dll` into **D:\222222\GTAIV**
-   (the folder with GTAIV.exe in it).
-2. Double-click `WheelModCE-Patcher.exe`. It should say "patched" and "Backup saved as ...".
-   Press Enter to close.
-3. Start the game from D:\222222\GTAIV the way you normally start that copy. Load a save,
-   then quit.
-4. Open `D:\222222\GTAIV\WheelModCE.log`. Good result: two lines ending in "- OK".
-5. Episodes: copy the same two files into **D:\222222\EFLC**, run the patcher there, start
-   TLAD or TBoGT, check the log in that folder.
+1. Make sure the game is closed. `WheelModCE.dll` 0.2 must be in **D:\\222222\\EFLC** (and/or **D:\\222222\\GTAIV**).
+2. Start TLAD or TBoGT (or GTA IV) from that folder. Load a save and get in a car.
+3. Move the wheel or press a pedal: the wheel takes over. Drive, shift with the paddles
+   (right = up, left = down; from 1st, left once = N, again when stopped = R).
+4. Quit the game and open `WheelModCE.log` in that folder. Send it to me with what you noticed:
+   - does steering go the right way, and is it too quick or too slow?
+   - do throttle and brake work, does the car shift when you pull a paddle?
+   - does traffic still drive normally?
 
-Send me the log, or tell me what happened if the game did not start.
+Settings are in `WheelModCE.ini` in the same folder (made on first start). Steering speed: SteeringRatio
+(lower = quicker). Other wheels: the log shows the VID/PID that was picked.
 
 ## If something goes wrong
 - Game does not start, or complains about WheelModCE.dll: open a command window in that folder and run
-  `WheelModCE-Patcher.exe restore` - or simply delete GTAIV.exe and rename `GTAIV.exe.wmbak` to `GTAIV.exe`.
-- Windows warns about the patcher: it is unsigned and edits an exe, which some anti-virus programs
-  dislike. The source is in `src\`.
+  `WheelModCE-Patcher.exe restore` - or delete the exe and rename the `.wmbak` file back.
+- Game crashes when you get in a car: send the log; the quickest way back is
+  `WheelModCE-Patcher.exe restore` to get back to the untouched game.

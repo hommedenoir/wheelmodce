@@ -7,22 +7,37 @@ own exe load `WheelModCE.dll`, and the mod finds what it needs in the game by **
 
 Sister project of [wheelmodIV](https://github.com/hommedenoir/wheelmodiv), which runs on IV-SDK .NET.
 
-> **Early test build (0.1).** Right now the DLL only checks whether it can find the gearbox code
-> and writes the result to `WheelModCE.log`. It does not change anything in the game yet.
-> The wheel code from wheelmodIV gets moved over once the loading works on every version.
+> **Test build 0.2.** Steering, throttle, brake, clutch pedal and a sequential gearbox on the paddles.
+> Not in yet: force feedback, wheel-button actions (horn, indicators, ...), on-screen display.
+
+## What works in 0.2
+- Any wheel the Windows game-controller panel sees: the one in `WheelModCE.ini`, otherwise the first
+  wheel found (Thrustmaster, Logitech, Fanatec, Moza, Simucube, Simagic, Asetek, Cammus, PXN, or any
+  device with 3+ axes and 6+ buttons). Xbox pads are never picked.
+- Steering matched to each car's steering lock, throttle, brake, optional clutch pedal.
+- Paddles: R - N - 1 - 2 - ...; R and N only when (nearly) stopped. GTA's own shifting is switched off
+  **for your car only** while you drive with the wheel; traffic keeps shifting by itself.
+- The wheel only takes over once you move it, so a controller still works. It lets go when the game
+  takes control (cutscene, arrest, death) and when you leave the car.
+- Settings: `WheelModCE.ini` next to the DLL (written with defaults on first start).
+- `WheelModCE.log` lists what was found in the game and which wheel is used.
 
 ## Target versions
 
 | exe | version | status |
 |---|---|---|
-| GTAIV.exe | 1.0.7.0 | patcher + gearbox scan tested on the file |
-| EFLC.exe (TLAD / TBoGT) | 1.1.2.0 | patcher + gearbox scan tested on the file |
+| GTAIV.exe | 1.0.7.0 | all 4 signatures found in the file |
+| EFLC.exe (TLAD / TBoGT) | 1.1.2.0 | 0.1 tested in game (loads, gearbox found); 0.2 all 4 signatures found in the file |
 | GTAIV.exe | 1.0.8.0 | not tested yet |
 | GTAIV.exe Complete Edition (Steam / Rockstar Launcher) | 1.2.0.x | not tested yet |
 
 Linux (via Proton) is planned for later.
 
 ## How it works
+- The mod hooks the game's car processing (the same spot IV-SDK uses) and, right after the game has
+  worked out the car's controls, writes steering, throttle and brake from the wheel.
+- Signatures: car processing call, FindPlayerPed, and the two automatic-shift jumps. If one is not found
+  exactly once, the part that needs it stays off and the log says so.
 - `WheelModCE-Patcher.exe` adds one entry ("load WheelModCE.dll") to the exe's import table, in a new
   section at the end of the file. The game's own code is not touched. A backup (`.wmbak`) is made first.
 - The exe's digital signature is removed, because any change makes it invalid anyway.
