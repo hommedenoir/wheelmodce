@@ -23,7 +23,10 @@ which runs on IV-SDK .NET.
 - **Gear display** (bottom right): gear, speed in km/h, rev bar that turns red at the limiter.
   Optional input bars (clutch, brake, throttle, force, steering). Position and size adjustable.
 - **Wheel buttons**: horn, hazards, indicators, headlights (auto/on/off), siren, interior light,
-  wheel on/off, or any keyboard key (phone, camera, get out, ...).
+  wheel on/off, input bars on/off, or any keyboard key (phone, camera, get out, ...).
+  Thrustmaster T248 owners get a ready layout: see [docs/T248-WheelModCE-mapping.png](docs/T248-WheelModCE-mapping.png).
+  Other wheels: D-pad = indicators and hazards; the display shows the number of the last button you press,
+  so mapping your own is quick.
 - **Cars and motorbikes**.
 - The wheel only takes over once you move it, lets go in cutscenes, on arrest or death and when you get
   out. **F7** switches it on and off.

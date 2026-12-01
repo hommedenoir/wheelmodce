@@ -11,7 +11,7 @@
 #include "buttons.h"
 
 typedef unsigned char u8;
-#define VERSION "1.0.0-beta.2"
+#define VERSION "1.0.0-beta.3"
 
 /* ---------- car / ped layout (same in GTAIV.exe 1.0.7.0 and EFLC.exe 1.1.2.0, from IV-SDK) ---- */
 #define V_MATRIX     0x20     /* CEntity::m_pMatrix, position at +0x30 */
@@ -102,7 +102,10 @@ static const char *DEFAULT_INI =
 "; Wheel buttons (Button1..Button32) and D-pad (PovUp, PovRight, PovDown, PovLeft). The gear display shows the number\r\n"
 "; of the last button you pressed for 3 seconds (D-pad = P1 up, P2 right, P3 down, P4 left).\r\n"
 "; Actions: none, Horn, Hazards, IndicatorLeft, IndicatorRight, Headlights (auto/on/off), Siren, InteriorLight,\r\n"
-";          WheelOnOff (same as F7), Key:<key> = hold that key, e.g. Key:Up (phone), Key:V (camera), Key:F (get out)\r\n"
+";          WheelOnOff (same as F7), InputsOnOff (input bars on the display), Key:<key> = hold that key,\r\n"
+";          e.g. Key:Up (phone), Key:V (camera), Key:F (get out)\r\n"
+"; Thrustmaster T248: buttons not listed here use the T248 layout (Cross = siren, Share = input bars, Options = get out,\r\n"
+";   L2 = headlights, PS = camera, E+ = phone, L3 = horn). Set a button to none to switch its action off.\r\n"
 "HornKey=G   ; the game's horn key (GTA IV settings > controls)\r\n"
 "PovUp=Hazards\r\nPovRight=IndicatorRight\r\nPovDown=none\r\nPovLeft=IndicatorLeft\r\n"
 "\r\n[Display]\r\n"
@@ -153,7 +156,7 @@ static void load_settings(void){
     ini("Gearbox","ClutchMode","Auto",b,64); C.manual_clutch=u_ieq(b,"manual");
     C.clutch_in=ini_f("Gearbox","ClutchInTime",0.35f); C.throttle_cut=ini_i("Gearbox","ThrottleCut",1); C.shift_ms=ini_i("Gearbox","ShiftTimeMs",150);
     C.takeover_on_move=ini_i("Behaviour","TakeOverOnlyWhenMoved",1);
-    buttons_load(g_ini);
+    buttons_load(g_ini,0);
     C.debug_log=ini_i("Behaviour","DebugLog",0);
     C.ffb_log=ini_i("Behaviour","FfbLog",0);
     C.show_hud=ini_i("Display","ShowHud",1); C.hud_scale=ini_f("Display","HudScale",1); C.hud_x=ini_f("Display","HudX",91.9f); C.hud_y=ini_f("Display","HudY",88.5f); C.show_inputs=ini_i("Display","ShowInputs",0);
@@ -185,7 +188,8 @@ static void wheel_find(void){
         if(score>bestscore){ bestscore=score; best=(int)id; for(k=0;k<728;k++) bc[k]=caps[k]; }
     }
     if(best<0) return;
-    W.id=best; W.vid=*(unsigned short*)bc; W.pid=*(unsigned short*)(bc+2);
+    W.id=best;
+    if(*(unsigned short*)bc==0x044F&&*(unsigned short*)(bc+2)==0xB696) buttons_load(g_ini,1); W.vid=*(unsigned short*)bc; W.pid=*(unsigned short*)(bc+2);
     W.mn[0]=rdu(bc+68); W.mx[0]=rdu(bc+72); W.mn[1]=rdu(bc+76); W.mx[1]=rdu(bc+80); W.mn[2]=rdu(bc+84); W.mx[2]=rdu(bc+88);
     W.mn[3]=rdu(bc+104); W.mx[3]=rdu(bc+108); W.mn[4]=rdu(bc+112); W.mx[4]=rdu(bc+116); W.mn[5]=rdu(bc+120); W.mx[5]=rdu(bc+124);
     { char l[120], t[12]; l[0]=0; u_cat(l,sizeof l,"Wheel found: VID "); u_hex(t,W.vid,4); u_cat(l,sizeof l,t);
@@ -358,6 +362,7 @@ void __cdecl wm_post(u8 *veh){
     if(C.show_hud){ static int tried; if(!tried){ char st[120]; tried=1;
             if(hud_install(g_pdev,st,sizeof st)) logl("Gear display ready",0); else logl("Gear display not available: ",st); }
         HUD.gear=s_sel; HUD.maxgear=maxg; HUD.speed_kmh=s_speed*3.6f; HUD.revs=*(float*)(veh+V_GEAR+4); HUD.scale=C.hud_scale; HUD.posx=C.hud_x; HUD.posy=C.hud_y;
+        if(buttons_inputs_toggle()) C.show_inputs=!C.show_inputs;
         HUD.show_inputs=C.show_inputs; HUD.in_t=inT; HUD.in_b=inB; HUD.in_c=inC; HUD.ffb=ffb_last_force(); HUD.steer=inS; HUD.last_btn=(buttons_last_pressed()&&GetTickCount()-buttons_last_time()<3000)?buttons_last_pressed():0;
         HUD.visible=1; g_post_ms=GetTickCount(); }
     { static DWORD chk; static int said; if(C.show_hud&&!said){ if(!chk) chk=GetTickCount()+5000; else if(GetTickCount()>chk){ char b[80], n[12];

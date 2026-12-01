@@ -11,9 +11,9 @@
 #include "buttons.h"
 
 typedef unsigned char u8;
-enum { A_NONE, A_HORN, A_HAZARDS, A_IND_L, A_IND_R, A_LIGHTS, A_SIREN, A_INTERIOR, A_WHEEL, A_KEY };
+enum { A_NONE, A_HORN, A_HAZARDS, A_IND_L, A_IND_R, A_LIGHTS, A_SIREN, A_INTERIOR, A_WHEEL, A_KEY, A_INPUTS };
 static struct { int action; int vk; int held, was; } M[36];      /* 0..31 buttons, 32..35 POV up/right/down/left */
-static int g_horn_vk='G', g_last, g_toggle, g_ind, g_haz, g_lights, g_interior, g_blink_start, g_last_ind;
+static int g_inputs_toggle; static int g_horn_vk='G', g_last, g_toggle, g_ind, g_haz, g_lights, g_interior, g_blink_start, g_last_ind;
 static DWORD g_last_t;
 
 static const struct { const char *n; int vk; } KEYS[]={
@@ -44,7 +44,7 @@ static void parse(int idx,const char *v){
     if(u_ieq(t,"Horn")) M[idx].action=A_HORN; else if(u_ieq(t,"Hazards")) M[idx].action=A_HAZARDS;
     else if(u_ieq(t,"IndicatorLeft")) M[idx].action=A_IND_L; else if(u_ieq(t,"IndicatorRight")) M[idx].action=A_IND_R;
     else if(u_ieq(t,"Headlights")) M[idx].action=A_LIGHTS; else if(u_ieq(t,"Siren")) M[idx].action=A_SIREN;
-    else if(u_ieq(t,"InteriorLight")) M[idx].action=A_INTERIOR; else if(u_ieq(t,"WheelOnOff")) M[idx].action=A_WHEEL;
+    else if(u_ieq(t,"InteriorLight")) M[idx].action=A_INTERIOR; else if(u_ieq(t,"InputsOnOff")) M[idx].action=A_INPUTS; else if(u_ieq(t,"WheelOnOff")) M[idx].action=A_WHEEL;
     else if((t[0]=='K'||t[0]=='k')&&(t[1]=='E'||t[1]=='e')&&(t[2]=='Y'||t[2]=='y')&&t[3]==':'){ M[idx].vk=key_of(t+4); if(M[idx].vk) M[idx].action=A_KEY; }
 }
 static void rd(const char *ini,const char *key,const char *def,char *out,int cap){
@@ -52,9 +52,12 @@ static void rd(const char *ini,const char *key,const char *def,char *out,int cap
     for(i=0;out[i];i++) if(out[i]==';'||out[i]=='\t'){ out[i]=0; break; }
     for(i=(int)u_len(out)-1;i>=0&&out[i]==' ';i--) out[i]=0;
 }
-void buttons_load(const char *ini){
+/* default layout for the Thrustmaster T248 (PC mode, VID 044F PID B696): button numbers are per wheel model */
+static const char *T248_DEF(int b){ switch(b){ case 6: return "Siren"; case 7: return "InputsOnOff"; case 8: return "Key:F"; case 10: return "Headlights";
+    case 13: return "Key:V"; case 21: return "Key:Up"; case 22: return "Horn"; default: return "none"; } }
+void buttons_load(const char *ini, int is_t248){
     char k[16], v[64], n[4]; int i; static const char *pov[4]={"PovUp","PovRight","PovDown","PovLeft"};
-    for(i=0;i<32;i++){ u_cpy(k,16,"Button"); u_dec(n,(unsigned)i+1); u_cat(k,16,n); rd(ini,k,"none",v,64); parse(i,v); }
+    for(i=0;i<32;i++){ u_cpy(k,16,"Button"); u_dec(n,(unsigned)i+1); u_cat(k,16,n); rd(ini,k,is_t248?T248_DEF(i+1):"none",v,64); parse(i,v); }
     for(i=0;i<4;i++){ rd(ini,pov[i],i==0?"Hazards":(i==1?"IndicatorRight":(i==3?"IndicatorLeft":"none")),v,64); parse(32+i,v); }
     rd(ini,"HornKey","G",v,64); g_horn_vk=key_of(v); if(!g_horn_vk) g_horn_vk='G';
 }
@@ -77,6 +80,7 @@ void buttons_update(u8 *veh,unsigned buttons,unsigned pov,int new_car){
             case A_SIREN: if(veh[0xF6E]&0x20){ if((veh[0xF69]&0x10)&&!(veh[0xF69]&0x20)) veh[0xF69]&=0x8F; else veh[0xF69]=(u8)((veh[0xF69]&0x9F)|0x10); } break;
             case A_INTERIOR: g_interior=!g_interior; if(g_interior) *f3|=0x10; else *f3&=~0x10; break;
             case A_WHEEL: g_toggle=1; break;
+            case A_INPUTS: g_inputs_toggle=1; break;
             case A_HORN: send_key(g_horn_vk,1); M[i].held=g_horn_vk; break;
             case A_KEY: send_key(M[i].vk,1); M[i].held=M[i].vk; break; }
         }
@@ -94,5 +98,6 @@ void buttons_update(u8 *veh,unsigned buttons,unsigned pov,int new_car){
 void buttons_release(void){ int i; for(i=0;i<36;i++){ if(M[i].held){ send_key(M[i].held,0); M[i].held=0; } M[i].was=0; } g_ind=0; g_haz=0; }
 int buttons_last_pressed(void){ return g_last; }
 unsigned buttons_last_time(void){ return g_last_t; }
+int buttons_inputs_toggle(void){ int t=g_inputs_toggle; g_inputs_toggle=0; return t; }
 int buttons_toggle_requested(void){ int t=g_toggle; g_toggle=0; return t; }
 int buttons_used(int b){ return b>=1&&b<=32&&M[b-1].action!=A_NONE; }
