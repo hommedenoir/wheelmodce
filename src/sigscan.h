@@ -1,0 +1,29 @@
+/* Byte-pattern search. Pattern text like "0F 8D ?? ?? ?? ??" (?? = any byte). Portable C. */
+#ifndef SIGSCAN_H
+#define SIGSCAN_H
+typedef struct { const char *name; const char *pattern; int patch_at; } wm_sig;
+
+/* the two jumps that make GTA shift by itself (see docs/sigscan_notes.md) */
+static const wm_sig WM_SIG_SHIFT_UP   = { "shift up",   "0F 2F F5 76 ?? 0F B6 76 ?? 3B C6 0F 8D ?? ?? ?? ?? 0F 2F DA 76 ??", 11 };
+static const wm_sig WM_SIG_SHIFT_DOWN = { "shift down", "66 83 FA 01 7E ?? F3 0F 10 54 86 ?? F3 0F 59 05 ?? ?? ?? ??", 4 };
+
+static int ss_hex(char c){ if(c>='0'&&c<='9') return c-'0'; if(c>='a'&&c<='f') return c-'a'+10; if(c>='A'&&c<='F') return c-'A'+10; return -1; }
+/* returns number of bytes; mask[i]=0 for wildcard */
+static int ss_compile(const char *p, unsigned char *bytes, unsigned char *mask, int cap){
+    int n=0; while(*p&&n<cap){ while(*p==' ') p++; if(!*p) break;
+        if(p[0]=='?'){ bytes[n]=0; mask[n]=0; n++; p+=(p[1]=='?')?2:1; }
+        else { bytes[n]=(unsigned char)(ss_hex(p[0])*16+ss_hex(p[1])); mask[n]=1; n++; p+=2; } }
+    return n;
+}
+/* counts matches in [start,start+len); *first gets offset of the first match (+patch_at) */
+static int ss_find(const unsigned char *start, unsigned long len, const wm_sig *s, unsigned long *first){
+    unsigned char b[64], m[64]; int n=ss_compile(s->pattern,b,m,64), hits=0; unsigned long i; int k;
+    if(n<=0||len<(unsigned long)n) return 0;
+    for(i=0;i+n<=len;i++){
+        if(start[i]!=b[0]) continue;
+        for(k=1;k<n;k++) if(m[k]&&start[i+k]!=b[k]) break;
+        if(k==n){ if(!hits&&first) *first=i+s->patch_at; hits++; }
+    }
+    return hits;
+}
+#endif

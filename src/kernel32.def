@@ -1,0 +1,22 @@
+LIBRARY KERNEL32.dll
+EXPORTS
+CreateFileA@28
+ReadFile@20
+WriteFile@20
+CloseHandle@4
+GetFileSize@8
+SetFilePointer@16
+MoveFileExA@12
+CopyFileA@12
+DeleteFileA@4
+GetFileAttributesA@4
+GetModuleFileNameA@12
+GetModuleHandleA@4
+GetStdHandle@4
+GetCommandLineA@0
+VirtualAlloc@16
+VirtualFree@12
+ExitProcess@4
+DisableThreadLibraryCalls@4
+GetLastError@0
+GetLocalTime@4

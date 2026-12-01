@@ -1,0 +1,5 @@
+obj/
+bin/*.lib
+*.wmbak
+*.wmnew
+*.log
