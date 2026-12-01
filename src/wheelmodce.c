@@ -9,7 +9,7 @@
 #include "ffb.h"
 
 typedef unsigned char u8;
-#define VERSION "0.3.7"
+#define VERSION "0.3.8"
 
 /* ---------- car / ped layout (same in GTAIV.exe 1.0.7.0 and EFLC.exe 1.1.2.0, from IV-SDK) ---- */
 #define V_MATRIX     0x20     /* CEntity::m_pMatrix, position at +0x30 */
@@ -249,6 +249,7 @@ static void drive_log(u8 *veh, float inT, float inB, float inC, float gas, float
     SetFilePointer(h,0,0,FILE_END); WriteFile(h,l,u_len(l),&w,0); WriteFile(h,"\r\n",2,&w,0); CloseHandle(h);
 }
 static void motion_update(u8 *veh, float gas_in, float steer_in_, int gear);
+static int m_valid; static float m_vslow[3];
 static void ffb_frame(u8 *veh, u8 *hd, float steer_rad, float lockdeg, float half);
 
 static void snap(u8 *veh, float *o){ u8 *t=veh+V_GEAR;
@@ -324,61 +325,71 @@ void __cdecl wm_post(u8 *veh){
         }
     }
     motion_update(veh,inT,inS,s_sel);
+    if(m_valid) s_speed=sqrtf_(m_vslow[0]*m_vslow[0]+m_vslow[1]*m_vslow[1]+m_vslow[2]*m_vslow[2]);   /* steadier than the per-frame estimate */
     ffb_frame(veh,hd,steer,lockdeg,half);
     drive_log(veh,inT,inB,inC,gas,brake);
     s_last_ms=now;
 }
 
 /* ---------- car motion: from the car's matrix (position + orientation), no game script functions ---- */
-static u8 *m_car; static double m_t, m_start, m_crash_until; static int m_valid;
-static float m_pos[3], m_vel[3], m_velf[3], m_lng_s, m_lat_s, m_lng, m_lat, m_last_lng, m_last_lat, m_head, m_yaw, m_roll, m_rollrate, m_rollsmooth, m_crash;
+static u8 *m_car; static double m_start, m_crash_until;
+static float m_lng, m_lat, m_yaw, m_rollrate, m_rollsmooth, m_crash;
 static int cal_row=1, cal_sign=1, cal_done, cal_n; static float cal_sum[2];
+/* history of the car's position and orientation. Speeds are measured over a time window
+   (frame-to-frame differences jitter badly: the game's physics step and our clock don't line up,
+   which made fake "crashes" fire constantly and the wheel shake) */
+#define HN 64
+static struct { double t; float p[3], head, roll; } H[HN]; static int h_n, h_i;
+static struct { double t; float lng, lat; } A[HN]; static int a_n, a_i;
+static int hist_back(double age){ int k, j; for(k=1;k<h_n;k++){ j=(h_i-k+HN)%HN; if(H[(h_i+HN)%HN].t-H[j].t>=age) return j; } return -1; }
 
 static void motion_update(u8 *veh, float gas_in, float steer_in_, int gear){
-    float *m=*(float**)(veh+V_MATRIX), *p, *f, *r, fx, fy, fl, head, roll, dt; double t=now_s();
-    int fresh;
+    float *m=*(float**)(veh+V_MATRIX), *f, *r, fx, fy, fl, head, roll; double t=now_s(); int i, cur, jf, js;
     if(!m){ m_valid=0; return; }
-    p=m+12; dt=(float)(t-m_t);
-    fresh = !m_valid || veh!=m_car || dt<=0.0005f || dt>0.25f;
-    if(veh!=m_car){ m_start=t; m_car=veh; }
-    if(!fresh){ int i; float v[3], sp;
-        for(i=0;i<3;i++) v[i]=(p[i]-m_pos[i])/dt;
-        sp=sqrtf_(v[0]*v[0]+v[1]*v[1]+v[2]*v[2]);
-        /* m_velf: quick, for the tyre force (lag here makes the wheel swing like a pendulum)
-           m_vel:  smoothed, for impacts and speed */
-        if(sp<150) for(i=0;i<3;i++){ m_vel[i]=m_vel[i]*0.5f+v[i]*0.5f; m_velf[i]=m_velf[i]*0.15f+v[i]*0.85f; } }
-    else { int i; for(i=0;i<3;i++) m_vel[i]=m_velf[i]=0; }
-    m_pos[0]=p[0]; m_pos[1]=p[1]; m_pos[2]=p[2];
-
-    /* which matrix row points forward: learnt while driving straight ahead (default row 1) */
-    { float vxy=sqrtf_(m_vel[0]*m_vel[0]+m_vel[1]*m_vel[1]);
-      if(!cal_done&&vxy>8&&gas_in>0.3f&&gear>=1&&fabsf_(steer_in_)<0.15f){ int k;
-        for(k=0;k<2;k++){ float *row=m+4*k, l=sqrtf_(row[0]*row[0]+row[1]*row[1]); if(l>0.01f) cal_sum[k]+=(row[0]*m_vel[0]+row[1]*m_vel[1])/(l*vxy); }
-        if(++cal_n>=90){ int best=fabsf_(cal_sum[0])>fabsf_(cal_sum[1])?0:1; float avg=fabsf_(cal_sum[best])/cal_n;
-            if(avg>0.85f){ cal_row=best; cal_sign=cal_sum[best]<0?-1:1; cal_done=1;
-                logl(best==1&&cal_sign==1?"Motion check OK: forward = matrix row 1":"Motion check: forward direction corrected (tyre force now uses the right axis)",0); }
-            cal_n=0; cal_sum[0]=cal_sum[1]=0; } } }
+    if(veh!=m_car||(h_n&&t-H[h_i].t>0.25)){ m_car=veh; m_start=t; h_n=0; a_n=0; m_valid=0; m_yaw=m_rollrate=m_rollsmooth=0; }
 
     f=m+4*cal_row; r=m+4*(1-cal_row);
     fl=sqrtf_(f[0]*f[0]+f[1]*f[1]); if(fl<0.01f) fl=1;
     fx=f[0]/fl*cal_sign; fy=f[1]/fl*cal_sign;
-    m_lng=m_velf[0]*fx+m_velf[1]*fy;           /* forwards */
-    m_lat=m_velf[0]*fy-m_velf[1]*fx;           /* to the right */
-    m_lng_s=m_vel[0]*fx+m_vel[1]*fy; m_lat_s=m_vel[0]*fy-m_vel[1]*fx;
     head=atan2f_(fy,fx);
     roll=atan2f_(r[2],sqrtf_(r[0]*r[0]+r[1]*r[1]))*180/PI_;
-    if(!fresh){
-        float dh=head-m_head, dr=roll-m_roll, al, at, g;
-        if(dh>PI_) dh-=2*PI_; if(dh<-PI_) dh+=2*PI_;
-        m_yaw=m_yaw*0.2f+(-dh/dt)*0.8f;          /* heading grows to the left */
-        m_rollrate=m_rollrate*0.3f+(dr/dt)*0.7f;
-        m_rollsmooth=m_rollsmooth*0.9f+m_rollrate*0.1f;
-        al=(m_lng_s-m_last_lng)/dt; at=(m_lat_s-m_last_lat)/dt; g=sqrtf_(al*al+at*at)/9.81f;
-        if(t-m_start>1.0&&g>C.coll_g&&t>m_crash_until-0.1){
-            float strength=minf(1,0.4f+maxf(0,g-C.coll_g)/6), dir=fabsf_(at)>2?-signf(at):(((int)(t*1000)&1)?1.0f:-1.0f);
-            m_crash=dir*strength; m_crash_until=t+0.25; }
-    } else { m_yaw=0; m_rollrate=0; m_rollsmooth=0; }
-    m_last_lng=m_lng_s; m_last_lat=m_lat_s; m_head=head; m_roll=roll; m_t=t; m_valid=1;
+
+    /* only store a new sample when the car has actually moved or 20 ms passed */
+    cur=h_i;
+    if(!h_n||H[cur].p[0]!=m[12]||H[cur].p[1]!=m[13]||t-H[cur].t>0.02){
+        h_i=h_n?(h_i+1)%HN:0; if(h_n<HN) h_n++;
+        H[h_i].t=t; for(i=0;i<3;i++) H[h_i].p[i]=m[12+i]; H[h_i].head=head; H[h_i].roll=roll; }
+    jf=hist_back(0.06); js=hist_back(0.25);
+    if(jf<0){ m_valid=0; return; }
+
+    { float dt=(float)(H[h_i].t-H[jf].t), v[3], dh, dr;
+      for(i=0;i<3;i++) v[i]=(H[h_i].p[i]-H[jf].p[i])/dt;
+      m_lng=v[0]*fx+v[1]*fy; m_lat=v[0]*fy-v[1]*fx;
+      dh=H[h_i].head-H[jf].head; if(dh>PI_) dh-=2*PI_; if(dh<-PI_) dh+=2*PI_;
+      m_yaw=-dh/dt;                                         /* heading grows to the left */
+      dr=H[h_i].roll-H[jf].roll; m_rollrate=dr/dt; m_rollsmooth=m_rollsmooth*0.9f+m_rollrate*0.1f;
+      /* forward axis check while driving straight (default row 1) */
+      { float vxy=sqrtf_(v[0]*v[0]+v[1]*v[1]);
+        if(!cal_done&&vxy>8&&gas_in>0.3f&&gear>=1&&fabsf_(steer_in_)<0.15f){ int k;
+          for(k=0;k<2;k++){ float *row=m+4*k, l=sqrtf_(row[0]*row[0]+row[1]*row[1]); if(l>0.01f) cal_sum[k]+=(row[0]*v[0]+row[1]*v[1])/(l*vxy); }
+          if(++cal_n>=90){ int best=fabsf_(cal_sum[0])>fabsf_(cal_sum[1])?0:1; float avg=fabsf_(cal_sum[best])/cal_n;
+            if(avg>0.85f){ cal_row=best; cal_sign=cal_sum[best]<0?-1:1; cal_done=1;
+              logl(best==1&&cal_sign==1?"Motion check OK: forward = matrix row 1":"Motion check: forward direction corrected",0); }
+            cal_n=0; cal_sum[0]=cal_sum[1]=0; } } } }
+
+    /* crashes: change of the 200 ms-averaged velocity over 200 ms */
+    if(js>=0){ float dt=(float)(H[h_i].t-H[js].t), vs[3], lng, lat; int ja, k;
+      for(i=0;i<3;i++) vs[i]=(H[h_i].p[i]-H[js].p[i])/dt;
+      for(i=0;i<3;i++) m_vslow[i]=vs[i];
+      lng=vs[0]*fx+vs[1]*fy; lat=vs[0]*fy-vs[1]*fx;
+      a_i=a_n?(a_i+1)%HN:0; if(a_n<HN) a_n++; A[a_i].t=t; A[a_i].lng=lng; A[a_i].lat=lat;
+      ja=-1; for(k=1;k<a_n;k++){ int j=(a_i-k+HN)%HN; if(t-A[j].t>=0.2){ ja=j; break; } }
+      if(ja>=0){ float da=(float)(t-A[ja].t), al=(lng-A[ja].lng)/da, at=(lat-A[ja].lat)/da, g=sqrtf_(al*al+at*at)/9.81f;
+        if(t-m_start>1.5&&g>C.coll_g&&t>m_crash_until+0.3){
+            float strength=minf(1,0.4f+maxf(0,g-C.coll_g)/6), dir=fabsf_(at)>2?-signf(at):1.0f;
+            m_crash=dir*strength; m_crash_until=t+0.25;
+            { static int nlog; if(nlog<20){ char b[60], n[16]; b[0]=0; u_cat(b,60,"Crash jolt: "); ftoa2(n,g); u_cat(b,60,n); u_cat(b,60," g"); logl(b,0); nlog++; } } } } }
+    m_valid=1;
 }
 
 /* front wheels on the ground (for "steering goes light in the air"); -1 if unknown */
