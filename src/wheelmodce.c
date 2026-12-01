@@ -9,7 +9,7 @@
 #include "ffb.h"
 
 typedef unsigned char u8;
-#define VERSION "0.3"
+#define VERSION "0.3.1"
 
 /* ---------- car / ped layout (same in GTAIV.exe 1.0.7.0 and EFLC.exe 1.1.2.0, from IV-SDK) ---- */
 #define V_MATRIX     0x20     /* CEntity::m_pMatrix, position at +0x30 */
@@ -67,7 +67,7 @@ static struct {
     int sequential, patch_gearbox, manual_clutch, throttle_cut, shift_ms; float clutch_in;
     int takeover_on_move;
     int ffb_on, ffb_invert, air_light; float ffb_gain, spring_min, spring_max, spring_full, damper_max, damper_min, damper_fade,
-          lock_str, sat_gain, sat_full, sat_peak, detail_gain, coll_gain, coll_g;
+          lock_str, sat_damp, sat_gain, sat_full, sat_peak, detail_gain, coll_gain, coll_g;
 } C;
 static char g_ini[700];
 static const char *DEFAULT_INI =
@@ -100,7 +100,8 @@ static const char *DEFAULT_INI =
 "SpringMin=0.2   ; centring force when standing still (0..1)\r\nSpringMax=0.7   ; centring at speed (0..1)\r\nSpringFullSpeed=30   ; m/s\r\n"
 "DamperMax=0.8   ; heaviness when standing still (0..1)\r\nDamperMin=0.18   ; heaviness at speed\r\nDamperFadeSpeed=15   ; m/s\r\n"
 "SoftLockStrength=1   ; resistance at the car's steering lock\r\n"
-"SatGain=0.8   ; tyre force: weight in corners, goes light when the front slides\r\nSatFullSpeed=12   ; m/s\r\nSatPeakDeg=0   ; 0 = from the car's handling\r\n"
+"SatGain=0.8   ; tyre force: weight in corners, goes light when the front slides\r\n"
+"SatDamping=0.35   ; extra damping that grows with speed, stops the wheel swinging past the centre\r\nSatFullSpeed=12   ; m/s\r\nSatPeakDeg=0   ; 0 = from the car's handling\r\n"
 "DetailGain=0.4   ; bumps and body movement\r\nCollisionGain=0.8   ; jolt when you hit something\r\nCollisionG=3   ; how hard an impact must be, in g\r\n"
 "AirMakesLight=1   ; steering goes light when the front wheels leave the ground\r\n";
 
@@ -137,7 +138,7 @@ static void load_settings(void){
     C.ffb_on=ini_i("ForceFeedback","FfbEnabled",1); C.ffb_gain=ini_f("ForceFeedback","FfbGain",1); C.ffb_invert=ini_i("ForceFeedback","FfbInvert",0);
     C.spring_min=ini_f("ForceFeedback","SpringMin",0.2f); C.spring_max=ini_f("ForceFeedback","SpringMax",0.7f); C.spring_full=ini_f("ForceFeedback","SpringFullSpeed",30);
     C.damper_max=ini_f("ForceFeedback","DamperMax",0.8f); C.damper_min=ini_f("ForceFeedback","DamperMin",0.18f); C.damper_fade=ini_f("ForceFeedback","DamperFadeSpeed",15);
-    C.lock_str=ini_f("ForceFeedback","SoftLockStrength",1); C.sat_gain=ini_f("ForceFeedback","SatGain",0.8f); C.sat_full=ini_f("ForceFeedback","SatFullSpeed",12);
+    C.lock_str=ini_f("ForceFeedback","SoftLockStrength",1); C.sat_gain=ini_f("ForceFeedback","SatGain",0.8f); C.sat_damp=ini_f("ForceFeedback","SatDamping",0.35f); C.sat_full=ini_f("ForceFeedback","SatFullSpeed",12);
     C.sat_peak=ini_f("ForceFeedback","SatPeakDeg",0); C.detail_gain=ini_f("ForceFeedback","DetailGain",0.4f);
     C.coll_gain=ini_f("ForceFeedback","CollisionGain",0.8f); C.coll_g=ini_f("ForceFeedback","CollisionG",3); C.air_light=ini_i("ForceFeedback","AirMakesLight",1);
 }
@@ -293,7 +294,7 @@ void __cdecl wm_post(u8 *veh){
 
 /* ---------- car motion: from the car's matrix (position + orientation), no game script functions ---- */
 static u8 *m_car; static double m_t, m_start, m_crash_until; static int m_valid;
-static float m_pos[3], m_vel[3], m_lng, m_lat, m_last_lng, m_last_lat, m_head, m_yaw, m_roll, m_rollrate, m_rollsmooth, m_crash;
+static float m_pos[3], m_vel[3], m_velf[3], m_lng_s, m_lat_s, m_lng, m_lat, m_last_lng, m_last_lat, m_head, m_yaw, m_roll, m_rollrate, m_rollsmooth, m_crash;
 static int cal_row=1, cal_sign=1, cal_done, cal_n; static float cal_sum[2];
 
 static void motion_update(u8 *veh, float gas_in, float steer_in_, int gear){
@@ -306,8 +307,10 @@ static void motion_update(u8 *veh, float gas_in, float steer_in_, int gear){
     if(!fresh){ int i; float v[3], sp;
         for(i=0;i<3;i++) v[i]=(p[i]-m_pos[i])/dt;
         sp=sqrtf_(v[0]*v[0]+v[1]*v[1]+v[2]*v[2]);
-        if(sp<150) for(i=0;i<3;i++) m_vel[i]=m_vel[i]*0.5f+v[i]*0.5f; }
-    else { m_vel[0]=m_vel[1]=m_vel[2]=0; }
+        /* m_velf: quick, for the tyre force (lag here makes the wheel swing like a pendulum)
+           m_vel:  smoothed, for impacts and speed */
+        if(sp<150) for(i=0;i<3;i++){ m_vel[i]=m_vel[i]*0.5f+v[i]*0.5f; m_velf[i]=m_velf[i]*0.15f+v[i]*0.85f; } }
+    else { int i; for(i=0;i<3;i++) m_vel[i]=m_velf[i]=0; }
     m_pos[0]=p[0]; m_pos[1]=p[1]; m_pos[2]=p[2];
 
     /* which matrix row points forward: learnt while driving straight ahead (default row 1) */
@@ -322,22 +325,23 @@ static void motion_update(u8 *veh, float gas_in, float steer_in_, int gear){
     f=m+4*cal_row; r=m+4*(1-cal_row);
     fl=sqrtf_(f[0]*f[0]+f[1]*f[1]); if(fl<0.01f) fl=1;
     fx=f[0]/fl*cal_sign; fy=f[1]/fl*cal_sign;
-    m_lng=m_vel[0]*fx+m_vel[1]*fy;             /* forwards */
-    m_lat=m_vel[0]*fy-m_vel[1]*fx;             /* to the right */
+    m_lng=m_velf[0]*fx+m_velf[1]*fy;           /* forwards */
+    m_lat=m_velf[0]*fy-m_velf[1]*fx;           /* to the right */
+    m_lng_s=m_vel[0]*fx+m_vel[1]*fy; m_lat_s=m_vel[0]*fy-m_vel[1]*fx;
     head=atan2f_(fy,fx);
     roll=atan2f_(r[2],sqrtf_(r[0]*r[0]+r[1]*r[1]))*180/PI_;
     if(!fresh){
         float dh=head-m_head, dr=roll-m_roll, al, at, g;
         if(dh>PI_) dh-=2*PI_; if(dh<-PI_) dh+=2*PI_;
-        m_yaw=m_yaw*0.5f+(-dh/dt)*0.5f;          /* heading grows to the left */
+        m_yaw=m_yaw*0.2f+(-dh/dt)*0.8f;          /* heading grows to the left */
         m_rollrate=m_rollrate*0.3f+(dr/dt)*0.7f;
         m_rollsmooth=m_rollsmooth*0.9f+m_rollrate*0.1f;
-        al=(m_lng-m_last_lng)/dt; at=(m_lat-m_last_lat)/dt; g=sqrtf_(al*al+at*at)/9.81f;
+        al=(m_lng_s-m_last_lng)/dt; at=(m_lat_s-m_last_lat)/dt; g=sqrtf_(al*al+at*at)/9.81f;
         if(t-m_start>1.0&&g>C.coll_g&&t>m_crash_until-0.1){
             float strength=minf(1,0.4f+maxf(0,g-C.coll_g)/6), dir=fabsf_(at)>2?-signf(at):(((int)(t*1000)&1)?1.0f:-1.0f);
             m_crash=dir*strength; m_crash_until=t+0.25; }
     } else { m_yaw=0; m_rollrate=0; m_rollsmooth=0; }
-    m_last_lng=m_lng; m_last_lat=m_lat; m_head=head; m_roll=roll; m_t=t; m_valid=1;
+    m_last_lng=m_lng_s; m_last_lat=m_lat_s; m_head=head; m_roll=roll; m_t=t; m_valid=1;
 }
 
 /* front wheels on the ground (for "steering goes light in the air"); -1 if unknown */
@@ -389,6 +393,7 @@ static void ffb_frame(u8 *veh, u8 *hd, float steer_rad, float lockdeg, float hal
     speed=fabsf_(s_speed);
     spring=C.spring_min+(C.spring_max-C.spring_min)*minf(1,speed/maxf(1,C.spring_full));
     damper=C.damper_max+(C.damper_min-C.damper_max)*minf(1,speed/maxf(1,C.damper_fade));
+    damper+=C.sat_damp*clampf((m_lng-1)/maxf(1,C.sat_full-1),0,1);   /* more damping at speed, where the tyre force acts */
     lockfrac=minf(1,lockdeg/half);
     fs=-spring*clampf(x/lockfrac,-1,1);
     fd=-damper*clampf(f_vel*0.5f,-1,1);
