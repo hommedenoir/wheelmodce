@@ -9,7 +9,7 @@
 #include "ffb.h"
 
 typedef unsigned char u8;
-#define VERSION "0.3.2"
+#define VERSION "0.3.3"
 
 /* ---------- car / ped layout (same in GTAIV.exe 1.0.7.0 and EFLC.exe 1.1.2.0, from IV-SDK) ---- */
 #define V_MATRIX     0x20     /* CEntity::m_pMatrix, position at +0x30 */
@@ -191,15 +191,12 @@ static float steer_in(void){ float s,a; if(C.ax_steer<0) return 0; s=axis01(C.ax
 static u8 *g_text; static unsigned long g_textlen;
 static void *(__cdecl *g_find_player)(void);
 void *g_orig_process;                     /* used by the asm stub */
-static u8 *g_up, *g_down; static u8 g_up_orig[6], g_down_orig[2], g_up_new[6], g_down_new[2];
-static int g_gear_patch_ok, g_gear_patched;
-
-static void gear_patch(int on){
-    int i; if(!g_gear_patch_ok||on==g_gear_patched) return;
-    for(i=0;i<6;i++) g_up[i]=on?g_up_new[i]:g_up_orig[i];
-    for(i=0;i<2;i++) g_down[i]=on?g_down_new[i]:g_down_orig[i];
-    g_gear_patched=on;
-}
+static u8 *g_up, *g_down; static int g_gear_patch_ok;
+/* GTA's gear selection (runs in the physics step, not inside our hook) jumps to these stubs at
+   its "shift up" and "shift down" decisions. They skip the shift only for g_block_car, the
+   player's car while it is driven with the wheel in sequential mode; every other car shifts as usual. */
+void *g_block_car, *g_up_cont, *g_up_skip, *g_down_cont, *g_down_skip;
+static void gear_patch(int on){ (void)on; }   /* kept for the call sites; blocking is per car via g_block_car */
 
 /* ---------- driving state ---------- */
 static u8 *s_car;                  /* the player's car we last drove */
@@ -227,7 +224,7 @@ static DWORD d_next;
 static void drive_log(u8 *veh, float inT, float inB, float inC, float gas, float brake){
     char l[400], n[16], p[700]; HANDLE h; DWORD w, now=GetTickCount(); unsigned short gg; float gc, rpm;
     if(!C.debug_log||now<d_next) return; d_next=now+500;
-    gg=*(unsigned short*)(veh+V_GEAR); gc=*(float*)(veh+V_CLUTCH); rpm=*(float*)(veh+V_ENGINE_RPM);
+    gg=*(unsigned short*)(veh+V_GEAR); gc=*(float*)(veh+V_CLUTCH); rpm=*(float*)(veh+V_GEAR+4);   /* transmission revs */
     l[0]=0;
     u_cat(l,sizeof l,"t="); u_dec(n,now/100%100000); u_cat(l,sizeof l,n);
     u_cat(l,sizeof l," speed="); ftoa2(n,s_speed); u_cat(l,sizeof l,n);
@@ -246,10 +243,7 @@ static void drive_log(u8 *veh, float inT, float inB, float inC, float gas, float
 static void motion_update(u8 *veh, float gas_in, float steer_in_, int gear);
 static void ffb_frame(u8 *veh, u8 *hd, float steer_rad, float lockdeg, float half);
 
-/* before CAutomobile::Process: GTA's own shifting off for the player's car only */
-void __cdecl wm_pre(u8 *veh){
-    gear_patch(C.sequential&&C.patch_gearbox&&s_took_over&&veh==s_car&&s_active_frame&&wheel_controls(veh));
-}
+void __cdecl wm_pre(u8 *veh){ (void)veh; }
 
 /* after CAutomobile::Process: our steering and pedals overwrite the game's */
 void __cdecl wm_post(u8 *veh){
@@ -257,7 +251,7 @@ void __cdecl wm_post(u8 *veh){
     gear_patch(0);
     if(W.id<0&&now>=g_next_search){ static int said; wheel_find(); g_next_search=now+5000;
         if(W.id<0&&!said){ logl("No wheel found yet (checked again every 5 seconds).",0); said=1; } }
-    if(!wheel_controls(veh)){ if(veh==s_car){ s_active_frame=0; s_car=0; ffb_set(0); } return; }   /* left the car or the game took over: move the wheel again to take over */
+    if(!wheel_controls(veh)){ if(veh==s_car){ s_active_frame=0; s_car=0; g_block_car=0; ffb_set(0); } return; }   /* left the car or the game took over: move the wheel again to take over */
     if(veh!=s_car){ s_car=veh; s_took_over=0; s_ref_steer=-2; s_sel=1; s_speed=0; s_last_pos_ms=0; s_mod_clutch=1; }
     if(!wheel_poll()) return;
 
@@ -271,10 +265,11 @@ void __cdecl wm_post(u8 *veh){
     if(!s_took_over){
         if(!C.takeover_on_move) s_took_over=1;
         else { if(s_ref_steer<-1.5f) s_ref_steer=inS; if(fabsf_(inS-s_ref_steer)>0.05f||inT>0.1f||inB>0.1f) s_took_over=1; }
-        if(!s_took_over){ ffb_set(0); return; }
+        if(!s_took_over){ g_block_car=0; ffb_set(0); return; }
         if(!s_logged_drive){ logl("Wheel took over the car - driving with the wheel",0); s_logged_drive=1; }
     }
     s_active_frame=1;
+    g_block_car=(C.sequential&&C.patch_gearbox&&g_gear_patch_ok)?veh:0;
 
     /* gearbox: R - N - 1 - 2 ...; R <-> N only when (nearly) stopped */
     hd=*(u8**)(veh+V_HANDLING);
@@ -474,6 +469,34 @@ __asm__(
 "  addl $4, %esp\n"
 "  ret\n");
 extern void wm_car_stub(void);
+/* shift up: original "cmp eax,esi ; jge skip". The car is the function's argument at [esp+0x10]
+   (three registers pushed), [esp+0x14] after our push. */
+__asm__(
+".globl _wm_up_stub\n"
+"_wm_up_stub:\n"
+"  pushl %eax\n"
+"  movl 0x14(%esp), %eax\n"
+"  cmpl _g_block_car, %eax\n"
+"  popl %eax\n"
+"  je 1f\n"
+"  cmpl %esi, %eax\n"
+"  jge 1f\n"
+"  jmp *_g_up_cont\n"
+"1:\n"
+"  jmp *_g_up_skip\n"
+".globl _wm_down_stub\n"
+"_wm_down_stub:\n"
+"  pushl %eax\n"
+"  movl 0x14(%esp), %eax\n"
+"  cmpl _g_block_car, %eax\n"
+"  popl %eax\n"
+"  je 2f\n"
+"  cmpw $1, %dx\n"
+"  jle 2f\n"
+"  jmp *_g_down_cont\n"
+"2:\n"
+"  jmp *_g_down_skip\n");
+extern void wm_up_stub(void); extern void wm_down_stub(void);
 
 /* ---------- start-up ---------- */
 static u8 *find(const wm_sig *s){
@@ -498,12 +521,16 @@ static void start(void){
     if(!site||!fp||*site!=0xE8){ logl("Cannot hook the car processing - mod stays off for this game version.",0); return; }
     g_find_player=(void*(__cdecl*)(void))fp;
 
-    /* gearbox jumps: jge rel32 -> jmp rel32+1 ; jle rel8 -> jmp rel8 */
-    if(g_up&&g_down&&g_up[0]==0x0F&&g_up[1]==0x8D&&g_down[0]==0x7E){
-        int rel=*(int*)(g_up+2)+1;
-        for(i=0;i<6;i++) g_up_orig[i]=g_up[i]; for(i=0;i<2;i++) g_down_orig[i]=g_down[i];
-        g_up_new[0]=0xE9; *(int*)(g_up_new+1)=rel; g_up_new[5]=0x90; g_down_new[0]=0xEB; g_down_new[1]=g_down[1];
-        if(VirtualProtect(g_up,6,PAGE_EXECUTE_READWRITE,&old)&&VirtualProtect(g_down,2,PAGE_EXECUTE_READWRITE,&old)) g_gear_patch_ok=1;
+    /* "cmp eax,esi / jge skip" (shift up) and "cmp dx,1 / jle skip" (shift down) -> jmp to our stubs */
+    if(g_up&&g_down&&g_up[0]==0x0F&&g_up[1]==0x8D&&g_down[0]==0x7E&&g_down[-4]==0x66&&g_down[-3]==0x83&&g_down[-2]==0xFA&&g_down[-1]==0x01){
+        u8 *dsite=g_down-4;
+        g_up_skip=g_up+6+*(int*)(g_up+2); g_up_cont=g_up+6;
+        g_down_skip=g_down+2+(signed char)g_down[1]; g_down_cont=g_down+2;
+        if(VirtualProtect(g_up,6,PAGE_EXECUTE_READWRITE,&old)&&VirtualProtect(dsite,6,PAGE_EXECUTE_READWRITE,&old)){
+            g_up[0]=0xE9; *(int*)(g_up+1)=(int)((u8*)wm_up_stub-(g_up+5)); g_up[5]=0x90;
+            dsite[0]=0xE9; *(int*)(dsite+1)=(int)((u8*)wm_down_stub-(dsite+5)); dsite[5]=0x90;
+            FlushInstructionCache(GetCurrentProcess(),g_up,6); FlushInstructionCache(GetCurrentProcess(),dsite,6);
+            g_gear_patch_ok=1; }
     }
     logl(g_gear_patch_ok?"Gearbox: GTA's own shifting can be switched off for your car":"Gearbox: patch not possible here, GTA keeps shifting by itself",0);
 
