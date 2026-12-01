@@ -9,7 +9,7 @@
 #include "ffb.h"
 
 typedef unsigned char u8;
-#define VERSION "0.3.4"
+#define VERSION "0.3.5"
 
 /* ---------- car / ped layout (same in GTAIV.exe 1.0.7.0 and EFLC.exe 1.1.2.0, from IV-SDK) ---- */
 #define V_MATRIX     0x20     /* CEntity::m_pMatrix, position at +0x30 */
@@ -195,7 +195,7 @@ static u8 *g_up, *g_down; static int g_gear_patch_ok;
 /* GTA's gear selection (runs in the physics step, not inside our hook) jumps to these stubs at
    its "shift up" and "shift down" decisions. They skip the shift only for g_block_car, the
    player's car while it is driven with the wheel in sequential mode; every other car shifts as usual. */
-void *g_block_car, *g_up_cont, *g_up_skip, *g_down_cont, *g_down_skip;
+void *g_block_car, *g_block_trans, *g_up_cont, *g_up_skip, *g_down_cont, *g_down_skip;
 static void gear_patch(int on){ (void)on; }   /* kept for the call sites; blocking is per car via g_block_car */
 
 /* ---------- driving state ---------- */
@@ -259,7 +259,7 @@ void __cdecl wm_post(u8 *veh){
     if(veh==s_car&&s_active_frame) snap(veh,snap_post);
     if(W.id<0&&now>=g_next_search){ static int said; wheel_find(); g_next_search=now+5000;
         if(W.id<0&&!said){ logl("No wheel found yet (checked again every 5 seconds).",0); said=1; } }
-    if(!wheel_controls(veh)){ if(veh==s_car){ s_active_frame=0; s_car=0; g_block_car=0; ffb_set(0); } return; }   /* left the car or the game took over: move the wheel again to take over */
+    if(!wheel_controls(veh)){ if(veh==s_car){ s_active_frame=0; s_car=0; g_block_car=0; g_block_trans=0; ffb_set(0); } return; }   /* left the car or the game took over: move the wheel again to take over */
     if(veh!=s_car){ s_car=veh; s_took_over=0; s_ref_steer=-2; s_sel=1; s_speed=0; s_last_pos_ms=0; s_mod_clutch=1; }
     if(!wheel_poll()) return;
 
@@ -273,11 +273,12 @@ void __cdecl wm_post(u8 *veh){
     if(!s_took_over){
         if(!C.takeover_on_move) s_took_over=1;
         else { if(s_ref_steer<-1.5f) s_ref_steer=inS; if(fabsf_(inS-s_ref_steer)>0.05f||inT>0.1f||inB>0.1f) s_took_over=1; }
-        if(!s_took_over){ g_block_car=0; ffb_set(0); return; }
+        if(!s_took_over){ g_block_car=0; g_block_trans=0; ffb_set(0); return; }
         if(!s_logged_drive){ logl("Wheel took over the car - driving with the wheel",0); s_logged_drive=1; }
     }
     s_active_frame=1;
     g_block_car=(C.sequential&&C.patch_gearbox&&g_gear_patch_ok)?veh:0;
+    g_block_trans=g_block_car?veh+V_GEAR:0;
 
     /* gearbox: R - N - 1 - 2 ...; R <-> N only when (nearly) stopped */
     hd=*(u8**)(veh+V_HANDLING);
@@ -477,15 +478,12 @@ __asm__(
 "  addl $4, %esp\n"
 "  ret\n");
 extern void wm_car_stub(void);
-/* shift up: original "cmp eax,esi ; jge skip". The car is the function's argument at [esp+0x10]
-   (three registers pushed), [esp+0x14] after our push. */
+/* At both spots ecx = the car's gearbox (car + 0x10E0, the function's "this").
+   (The car argument on the stack can't be used: GTA reuses that slot for a flag in this function.) */
 __asm__(
 ".globl _wm_up_stub\n"
 "_wm_up_stub:\n"
-"  pushl %eax\n"
-"  movl 0x14(%esp), %eax\n"
-"  cmpl _g_block_car, %eax\n"
-"  popl %eax\n"
+"  cmpl _g_block_trans, %ecx\n"
 "  je 1f\n"
 "  cmpl %esi, %eax\n"
 "  jge 1f\n"
@@ -494,10 +492,7 @@ __asm__(
 "  jmp *_g_up_skip\n"
 ".globl _wm_down_stub\n"
 "_wm_down_stub:\n"
-"  pushl %eax\n"
-"  movl 0x14(%esp), %eax\n"
-"  cmpl _g_block_car, %eax\n"
-"  popl %eax\n"
+"  cmpl _g_block_trans, %ecx\n"
 "  je 2f\n"
 "  cmpw $1, %dx\n"
 "  jle 2f\n"
