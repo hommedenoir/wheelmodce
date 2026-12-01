@@ -104,28 +104,44 @@ static void draw(void *dev){
     ((fn_u)VT(bb,2))(bb);
 }
 
+typedef HR (__stdcall *fn_scp)(void*,const void*,const void*,HWND,const void*,DWORD); static fn_scp o_sc;
+static fn_u o_endscene; static void *g_dev;
+static volatile int n_dev, n_sc, n_es; static volatile DWORD last_present;
+
 static HR __stdcall my_present(void *dev,const void *a,const void *b,HWND w,const void *r){
-    draw(dev); g_frames++;
+    n_dev++; last_present=GetTickCount(); draw(dev); g_frames++;
     return o_present(dev,a,b,w,r);
+}
+static HR __stdcall my_sc_present(void *sc,const void *a,const void *b,HWND w,const void *r,DWORD fl){
+    n_sc++; if(GetTickCount()-last_present>200&&g_dev){ draw(g_dev); g_frames++; }   /* only if the device Present isn't used */
+    return o_sc(sc,a,b,w,r,fl);
+}
+static DWORD es_last;
+static HR __stdcall my_endscene(void *dev){
+    n_es++;
+    if(n_dev==0&&n_sc==0&&GetTickCount()-es_last>8){ es_last=GetTickCount(); draw(dev); g_frames++; }   /* last resort */
+    return o_endscene(dev);
 }
 static HR __stdcall my_reset(void *dev,void *pp){
     if(g_sb){ ((fn_u)VT(g_sb,2))(g_sb); g_sb=0; }                   /* state blocks must go before Reset */
     return o_reset(dev,pp);
 }
+void hud_counts(int *d,int *sc,int *es){ *d=n_dev; *sc=n_sc; *es=n_es; }
 
-int hud_install(char *st, unsigned cap){
-    void *d3d, *dev=0; HWND w; unsigned pp[14]; HR hr; void **vt; DWORD old; int i;
-    d3d=Direct3DCreate9(32); if(!d3d){ u_cpy(st,cap,"Direct3D 9 not available"); return 0; }
-    w=CreateWindowExA(0,"STATIC","wmce",0x00CF0000,0,0,64,64,0,0,0,0);
-    for(i=0;i<14;i++) pp[i]=0;
-    pp[0]=1; pp[1]=1; pp[2]=0; pp[3]=1; pp[6]=1 /*SWAPEFFECT_DISCARD*/; pp[7]=(unsigned)(unsigned long)w; pp[8]=1 /*Windowed*/;
-    hr=((HR (__stdcall*)(void*,unsigned,DWORD,HWND,DWORD,void*,void**))VT(d3d,16))(d3d,0,4 /*NULLREF*/,w,0x20 /*SOFTWARE_VP*/,pp,&dev);
-    if(hr<0||!dev){ char t[12]; u_cpy(st,cap,"could not create a helper device (error "); u_hex(t,(unsigned)hr,8); u_cat(st,cap,t); u_cat(st,cap,")");
-        ((fn_u)VT(d3d,2))(d3d); if(w) DestroyWindow(w); return 0; }
-    vt=*(void***)dev;
-    if(!VirtualProtect(&vt[16],8,PAGE_READWRITE,&old)){ u_cpy(st,cap,"vtable not writable"); }
-    else { o_reset=(fn_reset)vt[16]; o_present=(fn_present)vt[17]; vt[16]=(void*)my_reset; vt[17]=(void*)my_present; VirtualProtect(&vt[16],8,old,&old); }
-    ((fn_u)VT(dev,2))(dev); ((fn_u)VT(d3d,2))(d3d); if(w) DestroyWindow(w);
-    if(!o_present){ return 0; }
+static int patch_slot(void **vt,int slot,void *fn,void **orig){
+    DWORD old; if(!VirtualProtect(&vt[slot],4,PAGE_READWRITE,&old)) return 0;
+    *orig=vt[slot]; vt[slot]=fn; VirtualProtect(&vt[slot],4,old,&old); return 1;
+}
+
+/* pdev: address of the game's IDirect3DDevice9* (found by signature) */
+int hud_install(void **pdev, char *st, unsigned cap){
+    void *dev, **vt, *sc=0;
+    if(!pdev||!(dev=*pdev)){ u_cpy(st,cap,"game device not created yet"); return 0; }
+    g_dev=dev; vt=*(void***)dev;
+    if(!patch_slot(vt,16,(void*)my_reset,(void**)&o_reset)||!patch_slot(vt,17,(void*)my_present,(void**)&o_present)||!patch_slot(vt,42,(void*)my_endscene,(void**)&o_endscene)){
+        u_cpy(st,cap,"could not hook the device"); return 0; }
+    if(((HR (__stdcall*)(void*,unsigned,void**))VT(dev,14))(dev,0,&sc)>=0&&sc){
+        void **svt=*(void***)sc; if(svt[3]!=(void*)my_sc_present) patch_slot(svt,3,(void*)my_sc_present,(void**)&o_sc);
+        ((fn_u)VT(sc,2))(sc); }
     u_cpy(st,cap,"installed"); return 1;
 }

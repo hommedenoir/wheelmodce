@@ -10,7 +10,7 @@
 #include "hud.h"
 
 typedef unsigned char u8;
-#define VERSION "0.4"
+#define VERSION "0.4.1"
 
 /* ---------- car / ped layout (same in GTAIV.exe 1.0.7.0 and EFLC.exe 1.1.2.0, from IV-SDK) ---- */
 #define V_MATRIX     0x20     /* CEntity::m_pMatrix, position at +0x30 */
@@ -196,7 +196,7 @@ static float steer_in(void){ float s,a; if(C.ax_steer<0) return 0; s=axis01(C.ax
     a=fabsf_(s); if(a<=C.steer_dz) return 0; s=(s<0?-1:1)*(a-C.steer_dz)/(1-C.steer_dz); return clampf(s,-1,1); }
 
 /* ---------- game hooks ---------- */
-static u8 *g_text; static unsigned long g_textlen;
+static u8 *g_text; static unsigned long g_textlen; static void **g_pdev;
 static void *(__cdecl *g_find_player)(void);
 void *g_orig_process;                     /* used by the asm stub */
 static u8 *g_up, *g_down; static int g_gear_patch_ok;
@@ -334,11 +334,14 @@ void __cdecl wm_post(u8 *veh){
     if(m_valid) s_speed=sqrtf_(m_vslow[0]*m_vslow[0]+m_vslow[1]*m_vslow[1]+m_vslow[2]*m_vslow[2]);   /* steadier than the per-frame estimate */
     ffb_frame(veh,hd,steer,lockdeg,half);
     if(C.show_hud){ static int tried; if(!tried){ char st[120]; tried=1;
-            if(hud_install(st,sizeof st)) logl("Gear display ready",0); else logl("Gear display not available: ",st); }
+            if(hud_install(g_pdev,st,sizeof st)) logl("Gear display ready",0); else logl("Gear display not available: ",st); }
         HUD.gear=s_sel; HUD.maxgear=maxg; HUD.speed_kmh=s_speed*3.6f; HUD.revs=*(float*)(veh+V_GEAR+4); HUD.scale=C.hud_scale;
         HUD.visible=1; g_post_ms=GetTickCount(); }
     { static DWORD chk; static int said; if(C.show_hud&&!said){ if(!chk) chk=GetTickCount()+5000; else if(GetTickCount()>chk){ char b[80], n[12];
-          b[0]=0; u_cat(b,80,"Gear display: game drew "); u_dec(n,(unsigned)hud_frames()); u_cat(b,80,n); u_cat(b,80," frames through the hook in 5 s"); logl(b,0); said=1; } } }
+          int d_,sc_,es_; char b2[200];
+          b[0]=0; u_cat(b,80,"Gear display: drawn "); u_dec(n,(unsigned)hud_frames()); u_cat(b,80,n); u_cat(b,80," times in 5 s"); logl(b,0);
+          hud_counts(&d_,&sc_,&es_); b2[0]=0; u_cat(b2,200,"  calls seen: device Present "); u_dec(n,(unsigned)d_); u_cat(b2,200,n);
+          u_cat(b2,200,", swap chain Present "); u_dec(n,(unsigned)sc_); u_cat(b2,200,n); u_cat(b2,200,", EndScene "); u_dec(n,(unsigned)es_); u_cat(b2,200,n); logl(b2,0); said=1; } } }
     drive_log(veh,inT,inB,inC,gas,brake);
     s_last_ms=now;
 }
@@ -567,6 +570,7 @@ static void start(void){
     if(!g_text){ logl("No code section found - mod stays off.",0); return; }
     logl("Looking for the game's code:",0);
     site=find(&WM_SIG_CAR_PROCESS); fp=find(&WM_SIG_FIND_PLAYER);
+    { u8 *d=find(&WM_SIG_D3D_DEVICE); if(d) g_pdev=*(void***)d; }
     g_up=find(&WM_SIG_SHIFT_UP); g_down=find(&WM_SIG_SHIFT_DOWN);
     if(!site||!fp||*site!=0xE8){ logl("Cannot hook the car processing - mod stays off for this game version.",0); return; }
     g_find_player=(void*(__cdecl*)(void))fp;

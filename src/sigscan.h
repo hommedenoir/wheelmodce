@@ -12,6 +12,9 @@ static const wm_sig WM_SIG_CAR_PROCESS = { "car processing", "8B CE E8 ?? ?? ?? 
 /* FindPlayerPed(): returns the player's character */
 static const wm_sig WM_SIG_FIND_PLAYER = { "find player", "CC CC A1 ?? ?? ?? ?? 83 F8 FF 74 ?? 8B 04 85 ?? ?? ?? ?? 85 C0 74 ?? 8B 80 8C 05 00 00 C3", 2 };
 
+/* reads the game's IDirect3DDevice9* global: "cmp dword [g_pDirect3DDevice],0" at a function start */
+static const wm_sig WM_SIG_D3D_DEVICE = { "Direct3D device", "CC CC 83 3D ?? ?? ?? ?? 00 53 55 56 57 8B E9 75", 4 };
+
 static int ss_hex(char c){ if(c>='0'&&c<='9') return c-'0'; if(c>='a'&&c<='f') return c-'a'+10; if(c>='A'&&c<='F') return c-'A'+10; return -1; }
 static int ss_compile(const char *p, unsigned char *bytes, unsigned char *mask, int cap){
     int n=0; while(*p&&n<cap){ while(*p==' ') p++; if(!*p) break;

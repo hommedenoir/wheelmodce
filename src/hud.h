@@ -4,5 +4,6 @@
 typedef struct { volatile int visible, gear, maxgear; volatile float speed_kmh, revs, scale; } hud_state;
 extern hud_state HUD;
 int hud_frames(void);
-int hud_install(char *status, unsigned cap);   /* call from the game thread once the game runs */
+int hud_install(void **pdev, char *status, unsigned cap);   /* pdev = address of the game's device pointer */
+void hud_counts(int *dev_present, int *sc_present, int *endscene);
 #endif
