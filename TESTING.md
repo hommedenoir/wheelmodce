@@ -1,9 +1,9 @@
 # Testing build 0.2 - step by step
 
-Use the spare install in **D:\\222222**. The exes there are already patched from build 0.1, so you only
+Use the spare install in **D:\222222**. The exes there are already patched from build 0.1, so you only
 need the new WheelModCE.dll (already copied in if Claude did it for you).
 
-1. Make sure the game is closed. `WheelModCE.dll` 0.2 must be in **D:\\222222\\EFLC** (and/or **D:\\222222\\GTAIV**).
+1. Make sure the game is closed. `WheelModCE.dll` 0.2 must be in **D:\222222\EFLC** (and/or **D:\222222\GTAIV**).
 2. Start TLAD or TBoGT (or GTA IV) from that folder. Load a save and get in a car.
 3. Move the wheel or press a pedal: the wheel takes over. Drive, shift with the paddles
    (right = up, left = down; from 1st, left once = N, again when stopped = R).
