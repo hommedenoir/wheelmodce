@@ -7,10 +7,10 @@ own exe load `WheelModCE.dll`, and the mod finds what it needs in the game by **
 
 Sister project of [wheelmodIV](https://github.com/hommedenoir/wheelmodiv), which runs on IV-SDK .NET.
 
-> **Test build 0.2.** Steering, throttle, brake, clutch pedal and a sequential gearbox on the paddles.
-> Not in yet: force feedback, wheel-button actions (horn, indicators, ...), on-screen display.
+> **Test build 0.3.** Steering, throttle, brake, clutch pedal, sequential gearbox on the paddles, force feedback.
+> Not in yet: on-screen gear display, wheel-button actions (horn, indicators, ...).
 
-## What works in 0.2
+## What works in 0.3
 - Any wheel the Windows game-controller panel sees: the one in `WheelModCE.ini`, otherwise the first
   wheel found (Thrustmaster, Logitech, Fanatec, Moza, Simucube, Simagic, Asetek, Cammus, PXN, or any
   device with 3+ axes and 6+ buttons). Xbox pads are never picked.
@@ -19,6 +19,10 @@ Sister project of [wheelmodIV](https://github.com/hommedenoir/wheelmodiv), which
   **for your car only** while you drive with the wheel; traffic keeps shifting by itself.
 - The wheel only takes over once you move it, so a controller still works. It lets go when the game
   takes control (cutscene, arrest, death) and when you leave the car.
+- Force feedback (same model as wheelmodIV): centring, damping, soft lock at the car's steering lock,
+  tyre force that builds in corners and goes light when the front slides or leaves the ground, bumps,
+  crash jolts. The car's motion is worked out from its position and orientation each frame. The force
+  drops to zero when the game stops processing the car (pause menu, loading, leaving the car).
 - Settings: `WheelModCE.ini` next to the DLL (written with defaults on first start).
 - `WheelModCE.log` lists what was found in the game and which wheel is used.
 
@@ -27,7 +31,7 @@ Sister project of [wheelmodIV](https://github.com/hommedenoir/wheelmodiv), which
 | exe | version | status |
 |---|---|---|
 | GTAIV.exe | 1.0.7.0 | all 4 signatures found in the file |
-| EFLC.exe (TLAD / TBoGT) | 1.1.2.0 | 0.1 tested in game (loads, gearbox found); 0.2 all 4 signatures found in the file |
+| EFLC.exe (TLAD / TBoGT) | 1.1.2.0 | 0.2.1 driven in TLAD with a T248 |
 | GTAIV.exe | 1.0.8.0 | not tested yet |
 | GTAIV.exe Complete Edition (Steam / Rockstar Launcher) | 1.2.0.x | not tested yet |
 

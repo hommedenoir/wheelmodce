@@ -25,3 +25,11 @@ GetTickCount@0
 GetPrivateProfileStringA@24
 FlushInstructionCache@12
 GetCurrentProcess@0
+QueryPerformanceCounter@4
+QueryPerformanceFrequency@4
+CreateThread@24
+Sleep@4
+InterlockedCompareExchange@12
+InterlockedExchange@8
+GetCurrentProcessId@0
+VirtualQuery@12

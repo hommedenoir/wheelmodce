@@ -1,14 +1,15 @@
 /* WheelModCE.dll - steering wheel, pedals and paddle gearbox for GTA IV / EFLC, without IV-SDK .NET.
    Loaded by the game itself (after WheelModCE-Patcher). Finds everything it needs in the game by
    signature scan, so it does not depend on one exe version.
-   Build 0.2: steering, throttle, brake, clutch pedal, sequential gearbox on the paddles.
-   Not yet: force feedback, button actions, on-screen display (see README). */
+   Build 0.3: steering, throttle, brake, clutch pedal, sequential gearbox on the paddles, force feedback.
+   Not yet: button actions, on-screen display (see README). */
 #include "win.h"
 #include "util.h"
 #include "sigscan.h"
+#include "ffb.h"
 
 typedef unsigned char u8;
-#define VERSION "0.2.1"
+#define VERSION "0.3"
 
 /* ---------- car / ped layout (same in GTAIV.exe 1.0.7.0 and EFLC.exe 1.1.2.0, from IV-SDK) ---- */
 #define V_MATRIX     0x20     /* CEntity::m_pMatrix, position at +0x30 */
@@ -22,6 +23,9 @@ typedef unsigned char u8;
 #define V_CLUTCH     0x10F0
 #define H_DRIVEGEARS 0x40
 #define H_STEERLOCK  0x84
+#define H_TRACTION_LAT 0x9C
+#define V_WHEELS     0xFD0    /* CVehicleWheel*, count at +0xFD4, wheel size 0x170, flags at +0x164 */
+#define V_WHEELCOUNT 0xFD4
 #define P_PLAYERINFO 0x228
 #define PI_CONTROL   0x4BC    /* non-zero = game has taken control away (cutscene, arrest, ...) */
 
@@ -36,6 +40,11 @@ static float atof_(const char*s){ float n=0,f=0.1f; int neg=0; while(*s==' ') s+
     while(*s>='0'&&*s<='9') n=n*10+(*s++-'0'); if(*s=='.'){ s++; while(*s>='0'&&*s<='9'){ n+=(*s++-'0')*f; f*=0.1f; } } return neg?-n:n; }
 static unsigned hex_(const char*s){ unsigned n=0; int d; while(*s==' ') s++; while((d=ss_hex(*s))>=0){ n=n*16+(unsigned)d; s++; } return n; }
 static float PI_=3.14159265f;
+static float atan2f_(float y,float x){ float r; __asm__("fpatan" : "=t"(r) : "0"(x), "u"(y) : "st(1)"); return r; }
+static float sinf_(float x){ float r; __asm__("fsin" : "=t"(r) : "0"(x)); return r; }
+static float signf(float x){ return x<0?-1.0f:(x>0?1.0f:0.0f); }
+static long long g_qpf;
+static double now_s(void){ long long c; QueryPerformanceCounter(&c); return (double)c/(double)g_qpf; }
 
 /* ---------- log ---------- */
 static HMODULE g_self; static char g_dir[600];
@@ -57,6 +66,8 @@ static struct {
     int btn_up,btn_down;
     int sequential, patch_gearbox, manual_clutch, throttle_cut, shift_ms; float clutch_in;
     int takeover_on_move;
+    int ffb_on, ffb_invert, air_light; float ffb_gain, spring_min, spring_max, spring_full, damper_max, damper_min, damper_fade,
+          lock_str, sat_gain, sat_full, sat_peak, detail_gain, coll_gain, coll_g;
 } C;
 static char g_ini[700];
 static const char *DEFAULT_INI =
@@ -82,7 +93,16 @@ static const char *DEFAULT_INI =
 "ClutchInTime=0.35   ; seconds for the clutch to come back in after a shift\r\n"
 "ThrottleCut=1\r\nShiftTimeMs=150\r\n"
 "\r\n[Behaviour]\r\n"
-"TakeOverOnlyWhenMoved=1   ; the wheel takes over the car once you move it, so a controller still works\r\n";
+"TakeOverOnlyWhenMoved=1   ; the wheel takes over the car once you move it, so a controller still works\r\n"
+"\r\n[ForceFeedback]\r\n"
+"FfbEnabled=1\r\nFfbGain=1   ; overall strength of everything below\r\n"
+"FfbInvert=0   ; set to 1 if the wheel pushes AWAY from the centre instead of towards it\r\n"
+"SpringMin=0.2   ; centring force when standing still (0..1)\r\nSpringMax=0.7   ; centring at speed (0..1)\r\nSpringFullSpeed=30   ; m/s\r\n"
+"DamperMax=0.8   ; heaviness when standing still (0..1)\r\nDamperMin=0.18   ; heaviness at speed\r\nDamperFadeSpeed=15   ; m/s\r\n"
+"SoftLockStrength=1   ; resistance at the car's steering lock\r\n"
+"SatGain=0.8   ; tyre force: weight in corners, goes light when the front slides\r\nSatFullSpeed=12   ; m/s\r\nSatPeakDeg=0   ; 0 = from the car's handling\r\n"
+"DetailGain=0.4   ; bumps and body movement\r\nCollisionGain=0.8   ; jolt when you hit something\r\nCollisionG=3   ; how hard an impact must be, in g\r\n"
+"AirMakesLight=1   ; steering goes light when the front wheels leave the ground\r\n";
 
 static void ini(const char*sec,const char*key,const char*def,char*out,int cap){
     int i; GetPrivateProfileStringA(sec,key,def,out,(DWORD)cap,g_ini);
@@ -114,6 +134,12 @@ static void load_settings(void){
     ini("Gearbox","ClutchMode","Auto",b,64); C.manual_clutch=u_ieq(b,"manual");
     C.clutch_in=ini_f("Gearbox","ClutchInTime",0.35f); C.throttle_cut=ini_i("Gearbox","ThrottleCut",1); C.shift_ms=ini_i("Gearbox","ShiftTimeMs",150);
     C.takeover_on_move=ini_i("Behaviour","TakeOverOnlyWhenMoved",1);
+    C.ffb_on=ini_i("ForceFeedback","FfbEnabled",1); C.ffb_gain=ini_f("ForceFeedback","FfbGain",1); C.ffb_invert=ini_i("ForceFeedback","FfbInvert",0);
+    C.spring_min=ini_f("ForceFeedback","SpringMin",0.2f); C.spring_max=ini_f("ForceFeedback","SpringMax",0.7f); C.spring_full=ini_f("ForceFeedback","SpringFullSpeed",30);
+    C.damper_max=ini_f("ForceFeedback","DamperMax",0.8f); C.damper_min=ini_f("ForceFeedback","DamperMin",0.18f); C.damper_fade=ini_f("ForceFeedback","DamperFadeSpeed",15);
+    C.lock_str=ini_f("ForceFeedback","SoftLockStrength",1); C.sat_gain=ini_f("ForceFeedback","SatGain",0.8f); C.sat_full=ini_f("ForceFeedback","SatFullSpeed",12);
+    C.sat_peak=ini_f("ForceFeedback","SatPeakDeg",0); C.detail_gain=ini_f("ForceFeedback","DetailGain",0.4f);
+    C.coll_gain=ini_f("ForceFeedback","CollisionGain",0.8f); C.coll_g=ini_f("ForceFeedback","CollisionG",3); C.air_light=ini_i("ForceFeedback","AirMakesLight",1);
 }
 
 /* ---------- wheel input (winmm joystick API: works with any DirectInput wheel) ---------- */
@@ -189,6 +215,9 @@ static int wheel_controls(u8 *veh){
     return 1;
 }
 
+static void motion_update(u8 *veh, float gas_in, float steer_in_, int gear);
+static void ffb_frame(u8 *veh, u8 *hd, float steer_rad, float lockdeg, float half);
+
 /* before CAutomobile::Process: GTA's own shifting off for the player's car only */
 void __cdecl wm_pre(u8 *veh){
     gear_patch(C.sequential&&C.patch_gearbox&&s_took_over&&veh==s_car&&s_active_frame&&wheel_controls(veh));
@@ -200,7 +229,7 @@ void __cdecl wm_post(u8 *veh){
     gear_patch(0);
     if(W.id<0&&now>=g_next_search){ static int said; wheel_find(); g_next_search=now+5000;
         if(W.id<0&&!said){ logl("No wheel found yet (checked again every 5 seconds).",0); said=1; } }
-    if(!wheel_controls(veh)){ if(veh==s_car){ s_active_frame=0; s_car=0; } return; }   /* left the car or the game took over: move the wheel again to take over */
+    if(!wheel_controls(veh)){ if(veh==s_car){ s_active_frame=0; s_car=0; ffb_set(0); } return; }   /* left the car or the game took over: move the wheel again to take over */
     if(veh!=s_car){ s_car=veh; s_took_over=0; s_ref_steer=-2; s_sel=1; s_speed=0; s_last_pos_ms=0; s_mod_clutch=1; }
     if(!wheel_poll()) return;
 
@@ -214,7 +243,7 @@ void __cdecl wm_post(u8 *veh){
     if(!s_took_over){
         if(!C.takeover_on_move) s_took_over=1;
         else { if(s_ref_steer<-1.5f) s_ref_steer=inS; if(fabsf_(inS-s_ref_steer)>0.05f||inT>0.1f||inB>0.1f) s_took_over=1; }
-        if(!s_took_over) return;
+        if(!s_took_over){ ffb_set(0); return; }
         if(!s_logged_drive){ logl("Wheel took over the car - driving with the wheel",0); s_logged_drive=1; }
     }
     s_active_frame=1;
@@ -257,7 +286,138 @@ void __cdecl wm_post(u8 *veh){
             *(float*)(veh+V_CLUTCH)=minf(s_mod_clutch,p);
         }
     }
+    motion_update(veh,inT,inS,s_sel);
+    ffb_frame(veh,hd,steer,lockdeg,half);
     s_last_ms=now;
+}
+
+/* ---------- car motion: from the car's matrix (position + orientation), no game script functions ---- */
+static u8 *m_car; static double m_t, m_start, m_crash_until; static int m_valid;
+static float m_pos[3], m_vel[3], m_lng, m_lat, m_last_lng, m_last_lat, m_head, m_yaw, m_roll, m_rollrate, m_rollsmooth, m_crash;
+static int cal_row=1, cal_sign=1, cal_done, cal_n; static float cal_sum[2];
+
+static void motion_update(u8 *veh, float gas_in, float steer_in_, int gear){
+    float *m=*(float**)(veh+V_MATRIX), *p, *f, *r, fx, fy, fl, head, roll, dt; double t=now_s();
+    int fresh;
+    if(!m){ m_valid=0; return; }
+    p=m+12; dt=(float)(t-m_t);
+    fresh = !m_valid || veh!=m_car || dt<=0.0005f || dt>0.25f;
+    if(veh!=m_car){ m_start=t; m_car=veh; }
+    if(!fresh){ int i; float v[3], sp;
+        for(i=0;i<3;i++) v[i]=(p[i]-m_pos[i])/dt;
+        sp=sqrtf_(v[0]*v[0]+v[1]*v[1]+v[2]*v[2]);
+        if(sp<150) for(i=0;i<3;i++) m_vel[i]=m_vel[i]*0.5f+v[i]*0.5f; }
+    else { m_vel[0]=m_vel[1]=m_vel[2]=0; }
+    m_pos[0]=p[0]; m_pos[1]=p[1]; m_pos[2]=p[2];
+
+    /* which matrix row points forward: learnt while driving straight ahead (default row 1) */
+    { float vxy=sqrtf_(m_vel[0]*m_vel[0]+m_vel[1]*m_vel[1]);
+      if(!cal_done&&vxy>8&&gas_in>0.3f&&gear>=1&&fabsf_(steer_in_)<0.15f){ int k;
+        for(k=0;k<2;k++){ float *row=m+4*k, l=sqrtf_(row[0]*row[0]+row[1]*row[1]); if(l>0.01f) cal_sum[k]+=(row[0]*m_vel[0]+row[1]*m_vel[1])/(l*vxy); }
+        if(++cal_n>=90){ int best=fabsf_(cal_sum[0])>fabsf_(cal_sum[1])?0:1; float avg=fabsf_(cal_sum[best])/cal_n;
+            if(avg>0.85f){ cal_row=best; cal_sign=cal_sum[best]<0?-1:1; cal_done=1;
+                logl(best==1&&cal_sign==1?"Motion check OK: forward = matrix row 1":"Motion check: forward direction corrected (tyre force now uses the right axis)",0); }
+            cal_n=0; cal_sum[0]=cal_sum[1]=0; } } }
+
+    f=m+4*cal_row; r=m+4*(1-cal_row);
+    fl=sqrtf_(f[0]*f[0]+f[1]*f[1]); if(fl<0.01f) fl=1;
+    fx=f[0]/fl*cal_sign; fy=f[1]/fl*cal_sign;
+    m_lng=m_vel[0]*fx+m_vel[1]*fy;             /* forwards */
+    m_lat=m_vel[0]*fy-m_vel[1]*fx;             /* to the right */
+    head=atan2f_(fy,fx);
+    roll=atan2f_(r[2],sqrtf_(r[0]*r[0]+r[1]*r[1]))*180/PI_;
+    if(!fresh){
+        float dh=head-m_head, dr=roll-m_roll, al, at, g;
+        if(dh>PI_) dh-=2*PI_; if(dh<-PI_) dh+=2*PI_;
+        m_yaw=m_yaw*0.5f+(-dh/dt)*0.5f;          /* heading grows to the left */
+        m_rollrate=m_rollrate*0.3f+(dr/dt)*0.7f;
+        m_rollsmooth=m_rollsmooth*0.9f+m_rollrate*0.1f;
+        al=(m_lng-m_last_lng)/dt; at=(m_lat-m_last_lat)/dt; g=sqrtf_(al*al+at*at)/9.81f;
+        if(t-m_start>1.0&&g>C.coll_g&&t>m_crash_until-0.1){
+            float strength=minf(1,0.4f+maxf(0,g-C.coll_g)/6), dir=fabsf_(at)>2?-signf(at):(((int)(t*1000)&1)?1.0f:-1.0f);
+            m_crash=dir*strength; m_crash_until=t+0.25; }
+    } else { m_yaw=0; m_rollrate=0; m_rollsmooth=0; }
+    m_last_lng=m_lng; m_last_lat=m_lat; m_head=head; m_roll=roll; m_t=t; m_valid=1;
+}
+
+/* front wheels on the ground (for "steering goes light in the air"); -1 if unknown */
+static int readable(const void *a, unsigned long len){
+    unsigned mbi[7]; if(!a) return 0;
+    if(VirtualQuery(a,mbi,sizeof mbi)!=sizeof mbi) return 0;
+    if(mbi[4]!=0x1000) return 0; if(mbi[5]&0x101) return 0; if(!(mbi[5]&0xEE)) return 0;
+    return (unsigned long)a+len<=mbi[0]+mbi[3];
+}
+static u8 *w_car; static int w_mode;   /* 0 unknown, 1 array of wheels, 2 array of pointers, -1 none */
+static float front_grounded(u8 *veh){
+    u8 *wp=*(u8**)(veh+V_WHEELS); unsigned n=*(unsigned*)(veh+V_WHEELCOUNT), i; int front=0, ground=0;
+    if(veh!=w_car){ w_car=veh; w_mode=0; }
+    if(w_mode<0||!wp||n<2||n>10) return -1;
+    if(w_mode==0){
+        int ok=1; for(i=0;i<n&&ok;i++){ u8 *w=((u8**)wp)[i]; float rad; if(!readable(w,0x170)){ ok=0; break; } rad=*(float*)(w+8); if(!(rad>0.1f&&rad<2.5f)) ok=0; }
+        if(ok&&readable(wp,n*4)) w_mode=2;
+        else { ok=readable(wp,n*0x170); for(i=0;i<n&&ok;i++){ float rad=*(float*)(wp+i*0x170+8); if(!(rad>0.1f&&rad<2.5f)) ok=0; } w_mode=ok?1:-1; }
+        { static int said; if(!said){ logl(w_mode==2?"Wheels: list of pointers":w_mode==1?"Wheels: array":"Wheels: layout not recognised, AirMakesLight off",0); said=1; } }
+        if(w_mode<0) return -1;
+    }
+    for(i=0;i<n;i++){ u8 *w=w_mode==2?((u8**)wp)[i]:wp+i*0x170; unsigned fl=*(unsigned*)(w+0x164);
+        if(fl&(1u<<12)) continue; front++; if(fl&2u) ground++; }
+    return front?(float)ground/front:-1;
+}
+
+/* ---------- force model (same as wheelmodIV) ---------- */
+static float f_lastx, f_vel; static double f_t; static DWORD g_next_ffb; static volatile DWORD g_drive_ms; static int f_seen_ground;
+static char g_ffb_status[120];
+static float sat_curve(float u){ float a=fabsf_(u), mm; if(a<=1) mm=sinf_(a*PI_/2); else mm=maxf(0.25f,1-(a-1)*0.75f); return signf(u)*mm; }
+
+static void ffb_frame(u8 *veh, u8 *hd, float steer_rad, float lockdeg, float half){
+    float x, dt, vel, speed, spring, damper, lockfrac, fs, fd, fk, fsat=0, fdet=0, fc=0, over, force; double t=now_s();
+    if(!C.ffb_on) return;
+    if(!ffb_ready()){
+        DWORD now=GetTickCount(); HWND h; DWORD pid=0; char st[120];
+        if(now<g_next_ffb) return; g_next_ffb=now+5000;
+        h=GetForegroundWindow(); if(h) GetWindowThreadProcessId(h,&pid);
+        if(!h||pid!=GetCurrentProcessId()){ return; }
+        if(ffb_init(W.vid,W.pid,h,st,sizeof st)) logl("Force feedback running",0);
+        else if(!u_ieq(st,g_ffb_status)){ logl("Force feedback not started: ",st); }
+        u_cpy(g_ffb_status,sizeof g_ffb_status,st);
+        return;
+    }
+    x=axis01(C.ax_steer<0?0:C.ax_steer)*2-1;                     /* raw device direction */
+    dt=(float)(t-f_t); if(f_t==0||dt>0.25f||dt<=0){ f_lastx=x; dt=0.016f; }
+    vel=(x-f_lastx)/dt; f_vel=f_vel*0.6f+vel*0.4f; f_lastx=x; f_t=t;
+
+    speed=fabsf_(s_speed);
+    spring=C.spring_min+(C.spring_max-C.spring_min)*minf(1,speed/maxf(1,C.spring_full));
+    damper=C.damper_max+(C.damper_min-C.damper_max)*minf(1,speed/maxf(1,C.damper_fade));
+    lockfrac=minf(1,lockdeg/half);
+    fs=-spring*clampf(x/lockfrac,-1,1);
+    fd=-damper*clampf(f_vel*0.5f,-1,1);
+    over=fabsf_(x)-lockfrac; fk=over>0?-signf(x)*minf(1,over*25)*C.lock_str:0;
+    if(m_valid){
+        float raw=hd?*(float*)(hd+H_TRACTION_LAT):0, peak=C.sat_peak>0?C.sat_peak*PI_/180:(raw>1.5f?raw*PI_/180:raw);
+        float latf, travel, slip, fade, grip=1, hp;
+        if(peak<0.1f||peak>0.6f) peak=0.3f;
+        latf=m_lat+m_yaw*1.3f;                                     /* front axle ~1.3 m ahead */
+        travel=atan2f_(latf,maxf(2,fabsf_(m_lng)));
+        slip=travel-(-steer_rad);                                  /* wheel angle, right = positive */
+        fade=clampf((m_lng-1)/maxf(1,C.sat_full-1),0,1);
+        if(C.air_light){ float g=front_grounded(veh); if(g>0) f_seen_ground=1; if(g>=0&&f_seen_ground) grip=g; }
+        fsat=C.sat_gain*sat_curve(slip/peak)*fade*grip;
+        hp=m_rollrate-m_rollsmooth;
+        fdet=-C.detail_gain*clampf(hp/40,-1,1)*minf(1,speed/5);
+        if(t<m_crash_until) fc=m_crash*C.coll_gain*(float)((m_crash_until-t)/0.25);
+    }
+    force=(fs+fd+fk+fsat+fdet+fc)*C.ffb_gain;
+    if(C.ffb_invert) force=-force;
+    ffb_set(force);
+    g_drive_ms=GetTickCount();
+}
+
+/* zero the force when the game stops processing the car (pause menu, loading, alt-tab, ...) */
+static DWORD WINAPI watchdog(void *arg){
+    (void)arg;
+    for(;;){ Sleep(50); if(ffb_ready()&&GetTickCount()-g_drive_ms>300&&ffb_last_force()!=0) ffb_set(0); }
+    return 0;
 }
 
 /* the hooked call lands here: run wm_pre, the game's own CAutomobile::Process, then wm_post */
@@ -296,6 +456,7 @@ static void start(void){
     logl("=== WheelModCE " VERSION " starting",0);
     GetModuleFileNameA(0,exe,sizeof exe); logl("Game exe: ",exe);
     load_settings();
+    QueryPerformanceFrequency(&g_qpf); if(!g_qpf) g_qpf=1000;
     for(i=0;i<nsec;i++,sh+=40) if(sh[0]=='.'&&sh[1]=='t'&&sh[2]=='e'&&sh[3]=='x'&&sh[4]=='t'){ g_text=base+*(unsigned*)(sh+12); g_textlen=*(unsigned*)(sh+8); break; }
     if(!g_text){ logl("No code section found - mod stays off.",0); return; }
     logl("Looking for the game's code:",0);
@@ -320,6 +481,7 @@ static void start(void){
     VirtualProtect(site,5,old,&old);
     FlushInstructionCache(GetCurrentProcess(),site,5);
     logl("Hook installed. The wheel is looked for once the game is running.",0);
+    CreateThread(0,0,watchdog,0,0,0);
     /* NOT here: the joystick functions load other DLLs, which can freeze the game while it starts
        (Windows loader lock). The first search happens in wm_post, inside the running game. */
 }

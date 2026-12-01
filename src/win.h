@@ -50,4 +50,18 @@ __declspec(dllimport) HANDLE WINAPI GetCurrentProcess(void);
 __declspec(dllimport) unsigned WINAPI joyGetNumDevs(void);
 __declspec(dllimport) unsigned WINAPI joyGetDevCapsW(unsigned,void*,unsigned);
 __declspec(dllimport) unsigned WINAPI joyGetPosEx(unsigned,void*);
+typedef void *HWND;
+typedef struct { unsigned long Data1; unsigned short Data2, Data3; unsigned char Data4[8]; } GUID;
+typedef struct { unsigned lo; int hi; } LARGE_INT;
+__declspec(dllimport) BOOL WINAPI QueryPerformanceCounter(long long*);
+__declspec(dllimport) BOOL WINAPI QueryPerformanceFrequency(long long*);
+__declspec(dllimport) HANDLE WINAPI CreateThread(void*,unsigned long,DWORD (WINAPI*)(void*),void*,DWORD,DWORD*);
+__declspec(dllimport) void WINAPI Sleep(DWORD);
+__declspec(dllimport) long WINAPI InterlockedCompareExchange(volatile long*,long,long);
+__declspec(dllimport) long WINAPI InterlockedExchange(volatile long*,long);
+__declspec(dllimport) DWORD WINAPI GetCurrentProcessId(void);
+__declspec(dllimport) HWND WINAPI GetForegroundWindow(void);
+__declspec(dllimport) DWORD WINAPI GetWindowThreadProcessId(HWND,DWORD*);
+__declspec(dllimport) unsigned long WINAPI VirtualQuery(const void*,void*,unsigned long);
+__declspec(dllimport) long WINAPI DirectInput8Create(void*,DWORD,const GUID*,void**,void*);
 #endif
