@@ -11,7 +11,7 @@
 #include "buttons.h"
 
 typedef unsigned char u8;
-#define VERSION "1.0.0-beta"
+#define VERSION "1.0.0-beta.2"
 
 /* ---------- car / ped layout (same in GTAIV.exe 1.0.7.0 and EFLC.exe 1.1.2.0, from IV-SDK) ---- */
 #define V_MATRIX     0x20     /* CEntity::m_pMatrix, position at +0x30 */

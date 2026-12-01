@@ -1,7 +1,8 @@
 /* Button actions without IV-SDK. The light/siren flags were read from the game's own
    natives in GTAIV.exe 1.0.7.0 (SET_VEH_HAZARDLIGHTS etc.):
-     car+0xF6C bit 0x01 right indicator, 0x02 hazards, 0x04 "indicator lights" (all four), 0x08 left indicator,
-               0x10 interior light
+     car+0xF6C bit 0x01 right indicator, 0x02 hazards, 0x04 "indicator lights" (all four), 0x10 interior light
+     car+0xF6B bit 0x80 left indicator (from the light-drawing code at 0x9D1D20/0x9D1D37 in 1.0.7.0;
+               only drawn while the engine runs; the side flags light steadily, so the mod blinks them)
      car+0xF69 bit 0x10 siren on (needs car+0xF6E bit 0x20 "has siren"); off clears 0x70
      car+0x1112 low 2 bits: FORCE_CAR_LIGHTS (0 = game decides, 1 = off, 2 = on)
    Horn and Key:<name> press a real key (scan code via SendInput), so the game reacts as to the keyboard. */
@@ -85,9 +86,10 @@ void buttons_update(u8 *veh,unsigned buttons,unsigned pov,int new_car){
     /* hazards and indicators are written every frame (the game would switch them off);
        the side flags alone light steadily, so they are blinked here: 0.4 s on, 0.4 s off */
     if(g_ind!=g_last_ind){ g_blink_start=(int)now; g_last_ind=g_ind; }
-    { int lit=((now-(DWORD)g_blink_start)/400)%2==0; u8 v=*f3&~0x0F;
-      if(g_haz) v|=0x02; else if(g_ind==-1&&lit) v|=0x08; else if(g_ind==1&&lit) v|=0x01;
-      if(g_haz||g_ind||(*f3&0x0B)) *f3=v; }
+    { int lit=((now-(DWORD)g_blink_start)/400)%2==0; u8 *fl=veh+0xF6B;
+      if(g_haz||g_ind||(*f3&0x03)||(*fl&0x80)){
+          *f3=(u8)((*f3&~0x03)|(g_haz?0x02:0)|(!g_haz&&g_ind==1&&lit?0x01:0));
+          *fl=(u8)((*fl&~0x80)|(!g_haz&&g_ind==-1&&lit?0x80:0)); } }
 }
 void buttons_release(void){ int i; for(i=0;i<36;i++){ if(M[i].held){ send_key(M[i].held,0); M[i].held=0; } M[i].was=0; } g_ind=0; g_haz=0; }
 int buttons_last_pressed(void){ return g_last; }
