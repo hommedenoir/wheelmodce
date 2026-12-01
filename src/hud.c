@@ -56,9 +56,12 @@ static void glyph(char ch,float x,float y,float w,float h,float t,DWORD on){
     if(s&0x40) rect(x+t,y+hh-t*0.5f,w-2*t,t,on);         /* g */
 }
 static void build(void){
-    float sc=(HUD.scale>0.3f?HUD.scale:1)*(float)g_h/1080.0f, W=230*sc, Hh=128*sc, x0=(float)g_w-W-40*sc, y0=(float)g_h-Hh-60*sc;
+    float sc=(HUD.scale>0.3f?HUD.scale:1)*(float)g_h/1080.0f, W=230*sc, Hh=128*sc,
+          /* HudX / HudY: where the middle of the display sits, in percent of the screen */
+          x0=(HUD.posx>0?HUD.posx:91.9f)/100*(float)g_w-W/2, y0=(HUD.posy>0?HUD.posy:88.5f)/100*(float)g_h-Hh/2;
     float revs=HUD.revs; int g=HUD.gear, i, kmh=(int)(HUD.speed_kmh+0.5f); char gc, d[8]; int nd=0;
     DWORD white=0xF0FFFFFF, dim=0x30FFFFFF;
+    if(x0<0) x0=0; if(y0<0) y0=0; if(x0+W>(float)g_w) x0=(float)g_w-W; if(y0+Hh>(float)g_h) y0=(float)g_h-Hh;
     nv=0;
     rect(x0,y0,W,Hh,0x90000000);                                         /* background */
     /* rev bar: 20 blocks, green -> yellow -> red; whole bar red near the limiter */
