@@ -7,10 +7,10 @@ own exe load `WheelModCE.dll`, and the mod finds what it needs in the game by **
 
 Sister project of [wheelmodIV](https://github.com/hommedenoir/wheelmodiv), which runs on IV-SDK .NET.
 
-> **Test build 0.3.** Steering, throttle, brake, clutch pedal, sequential gearbox on the paddles, force feedback.
-> Not in yet: on-screen gear display, wheel-button actions (horn, indicators, ...).
+> **Test build 0.4.** Steering, throttle, brake, clutch pedal, sequential gearbox on the paddles, force feedback,
+> on-screen gear display. Not in yet: wheel-button actions (horn, indicators, ...).
 
-## What works in 0.3
+## What works in 0.4
 - Any wheel the Windows game-controller panel sees: the one in `WheelModCE.ini`, otherwise the first
   wheel found (Thrustmaster, Logitech, Fanatec, Moza, Simucube, Simagic, Asetek, Cammus, PXN, or any
   device with 3+ axes and 6+ buttons). Xbox pads are never picked.
@@ -23,6 +23,9 @@ Sister project of [wheelmodIV](https://github.com/hommedenoir/wheelmodiv), which
   tyre force that builds in corners and goes light when the front slides or leaves the ground, bumps,
   crash jolts. The car's motion is worked out from its position and orientation each frame. The force
   drops to zero when the game stops processing the car (pause menu, loading, leaving the car).
+- Gear display (bottom right, while driving with the wheel): gear, speed in km/h, rev bar that turns red
+  at the limiter. Drawn through Direct3D 9 (hooked Present), so it does not depend on the game version.
+  [Display] ShowHud / HudScale.
 - Settings: `WheelModCE.ini` next to the DLL (written with defaults on first start).
 - `WheelModCE.log` lists what was found in the game and which wheel is used.
 

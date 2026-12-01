@@ -63,5 +63,8 @@ __declspec(dllimport) DWORD WINAPI GetCurrentProcessId(void);
 __declspec(dllimport) HWND WINAPI GetForegroundWindow(void);
 __declspec(dllimport) DWORD WINAPI GetWindowThreadProcessId(HWND,DWORD*);
 __declspec(dllimport) unsigned long WINAPI VirtualQuery(const void*,void*,unsigned long);
+__declspec(dllimport) void* WINAPI Direct3DCreate9(unsigned);
+__declspec(dllimport) HWND WINAPI CreateWindowExA(DWORD,const char*,const char*,DWORD,int,int,int,int,HWND,void*,void*,void*);
+__declspec(dllimport) BOOL WINAPI DestroyWindow(HWND);
 __declspec(dllimport) long WINAPI DirectInput8Create(void*,DWORD,const GUID*,void**,void*);
 #endif

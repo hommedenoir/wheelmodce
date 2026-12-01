@@ -7,9 +7,10 @@
 #include "util.h"
 #include "sigscan.h"
 #include "ffb.h"
+#include "hud.h"
 
 typedef unsigned char u8;
-#define VERSION "0.3.8"
+#define VERSION "0.4"
 
 /* ---------- car / ped layout (same in GTAIV.exe 1.0.7.0 and EFLC.exe 1.1.2.0, from IV-SDK) ---- */
 #define V_MATRIX     0x20     /* CEntity::m_pMatrix, position at +0x30 */
@@ -65,7 +66,7 @@ static struct {
     float rot_deg,ratio,quick,steer_dz,pedal_dz,pedal_sat,reverse_speed;
     int btn_up,btn_down;
     int sequential, patch_gearbox, manual_clutch, throttle_cut, shift_ms; float clutch_in;
-    int takeover_on_move, debug_log, ffb_log;
+    int takeover_on_move, debug_log, ffb_log, show_hud; float hud_scale;
     int ffb_on, ffb_invert, air_light; float ffb_gain, spring_min, spring_max, spring_full, damper_max, damper_min, damper_fade,
           lock_str, sat_damp, sat_wheel_deg, sat_gain, sat_full, sat_peak, detail_gain, coll_gain, coll_g;
 } C;
@@ -96,6 +97,9 @@ static const char *DEFAULT_INI =
 "TakeOverOnlyWhenMoved=1   ; the wheel takes over the car once you move it, so a controller still works\r\n"
 "DebugLog=1   ; 1 = write what the car does twice a second to WheelModCE-drive.log (for testing)\r\n"
 "FfbLog=1   ; 1 = write every part of the force 25 times a second to WheelModCE-ffb.log (for testing)\r\n"
+"\r\n[Display]\r\n"
+"ShowHud=1   ; gear, speed and rev bar in the bottom right corner while you drive with the wheel\r\n"
+"HudScale=1   ; size of the display\r\n"
 "\r\n[ForceFeedback]\r\n"
 "FfbEnabled=1\r\nFfbGain=1   ; overall strength of everything below\r\n"
 "FfbInvert=0   ; set to 1 if the wheel pushes AWAY from the centre instead of towards it\r\n"
@@ -140,6 +144,7 @@ static void load_settings(void){
     C.takeover_on_move=ini_i("Behaviour","TakeOverOnlyWhenMoved",1);
     C.debug_log=ini_i("Behaviour","DebugLog",1);
     C.ffb_log=ini_i("Behaviour","FfbLog",1);
+    C.show_hud=ini_i("Display","ShowHud",1); C.hud_scale=ini_f("Display","HudScale",1);
     C.ffb_on=ini_i("ForceFeedback","FfbEnabled",1); C.ffb_gain=ini_f("ForceFeedback","FfbGain",1); C.ffb_invert=ini_i("ForceFeedback","FfbInvert",0);
     C.spring_min=ini_f("ForceFeedback","SpringMin",0.2f); C.spring_max=ini_f("ForceFeedback","SpringMax",0.7f); C.spring_full=ini_f("ForceFeedback","SpringFullSpeed",30);
     C.damper_max=ini_f("ForceFeedback","DamperMax",0.8f); C.damper_min=ini_f("ForceFeedback","DamperMin",0.18f); C.damper_fade=ini_f("ForceFeedback","DamperFadeSpeed",15);
@@ -202,7 +207,8 @@ void *g_block_car, *g_block_trans, *g_up_cont, *g_up_skip, *g_down_cont, *g_down
 static void gear_patch(int on){ (void)on; }   /* kept for the call sites; blocking is per car via g_block_car */
 
 /* ---------- driving state ---------- */
-static float g_lock_rad=0.6f;   /* this car's steering lock in radians (for the force feedback) */
+static float g_lock_rad=0.6f;
+static volatile DWORD g_post_ms;   /* this car's steering lock in radians (for the force feedback) */
 static u8 *s_car;                  /* the player's car we last drove */
 static int s_took_over, s_sel=1, s_up_was, s_down_was, s_active_frame;
 static float s_ref_steer=-2, s_mod_clutch=1, s_speed, s_last_pos[3];
@@ -264,7 +270,7 @@ void __cdecl wm_post(u8 *veh){
     if(veh==s_car&&s_active_frame) snap(veh,snap_post);
     if(W.id<0&&now>=g_next_search){ static int said; wheel_find(); g_next_search=now+5000;
         if(W.id<0&&!said){ logl("No wheel found yet (checked again every 5 seconds).",0); said=1; } }
-    if(!wheel_controls(veh)){ if(veh==s_car){ s_active_frame=0; s_car=0; g_block_car=0; g_block_trans=0; ffb_set(0); } return; }   /* left the car or the game took over: move the wheel again to take over */
+    if(!wheel_controls(veh)){ if(veh==s_car){ s_active_frame=0; s_car=0; g_block_car=0; g_block_trans=0; ffb_set(0); HUD.visible=0; } return; }   /* left the car or the game took over: move the wheel again to take over */
     if(veh!=s_car){ s_car=veh; s_took_over=0; s_ref_steer=-2; s_sel=1; s_speed=0; s_last_pos_ms=0; s_mod_clutch=1; }
     if(!wheel_poll()) return;
 
@@ -278,7 +284,7 @@ void __cdecl wm_post(u8 *veh){
     if(!s_took_over){
         if(!C.takeover_on_move) s_took_over=1;
         else { if(s_ref_steer<-1.5f) s_ref_steer=inS; if(fabsf_(inS-s_ref_steer)>0.05f||inT>0.1f||inB>0.1f) s_took_over=1; }
-        if(!s_took_over){ g_block_car=0; g_block_trans=0; ffb_set(0); return; }
+        if(!s_took_over){ g_block_car=0; g_block_trans=0; ffb_set(0); HUD.visible=0; return; }
         if(!s_logged_drive){ logl("Wheel took over the car - driving with the wheel",0); s_logged_drive=1; }
     }
     s_active_frame=1;
@@ -327,6 +333,12 @@ void __cdecl wm_post(u8 *veh){
     motion_update(veh,inT,inS,s_sel);
     if(m_valid) s_speed=sqrtf_(m_vslow[0]*m_vslow[0]+m_vslow[1]*m_vslow[1]+m_vslow[2]*m_vslow[2]);   /* steadier than the per-frame estimate */
     ffb_frame(veh,hd,steer,lockdeg,half);
+    if(C.show_hud){ static int tried; if(!tried){ char st[120]; tried=1;
+            if(hud_install(st,sizeof st)) logl("Gear display ready",0); else logl("Gear display not available: ",st); }
+        HUD.gear=s_sel; HUD.maxgear=maxg; HUD.speed_kmh=s_speed*3.6f; HUD.revs=*(float*)(veh+V_GEAR+4); HUD.scale=C.hud_scale;
+        HUD.visible=1; g_post_ms=GetTickCount(); }
+    { static DWORD chk; static int said; if(C.show_hud&&!said){ if(!chk) chk=GetTickCount()+5000; else if(GetTickCount()>chk){ char b[80], n[12];
+          b[0]=0; u_cat(b,80,"Gear display: game drew "); u_dec(n,(unsigned)hud_frames()); u_cat(b,80,n); u_cat(b,80," frames through the hook in 5 s"); logl(b,0); said=1; } } }
     drive_log(veh,inT,inB,inC,gas,brake);
     s_last_ms=now;
 }
@@ -487,7 +499,8 @@ static void ffb_frame(u8 *veh, u8 *hd, float steer_rad, float lockdeg, float hal
 /* zero the force when the game stops processing the car (pause menu, loading, alt-tab, ...) */
 static DWORD WINAPI watchdog(void *arg){
     (void)arg;
-    for(;;){ Sleep(50); if(ffb_ready()&&GetTickCount()-g_drive_ms>300&&ffb_last_force()!=0) ffb_set(0); }
+    for(;;){ Sleep(50); if(ffb_ready()&&GetTickCount()-g_drive_ms>300&&ffb_last_force()!=0) ffb_set(0);
+        if(HUD.visible&&GetTickCount()-g_post_ms>300) HUD.visible=0; }   /* pause menu, loading, cutscene */
     return 0;
 }
 
