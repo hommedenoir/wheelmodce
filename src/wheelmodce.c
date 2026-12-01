@@ -9,7 +9,7 @@
 #include "ffb.h"
 
 typedef unsigned char u8;
-#define VERSION "0.3.3"
+#define VERSION "0.3.4"
 
 /* ---------- car / ped layout (same in GTAIV.exe 1.0.7.0 and EFLC.exe 1.1.2.0, from IV-SDK) ---- */
 #define V_MATRIX     0x20     /* CEntity::m_pMatrix, position at +0x30 */
@@ -216,13 +216,14 @@ static int wheel_controls(u8 *veh){
 }
 
 
+static float snap_pre[8], snap_post[8];
 /* ---------- test log: what the pedals say and what the car does, twice a second ---------- */
 static void ftoa2(char *o, float v){ char t[16]; int neg=v<0; unsigned w, f; if(neg) v=-v; if(v>99999) v=99999;
     w=(unsigned)v; f=(unsigned)((v-(float)w)*100+0.5f); if(f>=100){ w++; f-=100; }
     o[0]=0; if(neg) u_cat(o,16,"-"); u_dec(t,w); u_cat(o,16,t); u_cat(o,16,"."); if(f<10) u_cat(o,16,"0"); u_dec(t,f); u_cat(o,16,t); }
 static DWORD d_next;
 static void drive_log(u8 *veh, float inT, float inB, float inC, float gas, float brake){
-    char l[400], n[16], p[700]; HANDLE h; DWORD w, now=GetTickCount(); unsigned short gg; float gc, rpm;
+    char l[900], n[16], p[700]; HANDLE h; DWORD w, now=GetTickCount(); unsigned short gg; float gc, rpm;
     if(!C.debug_log||now<d_next) return; d_next=now+500;
     gg=*(unsigned short*)(veh+V_GEAR); gc=*(float*)(veh+V_CLUTCH); rpm=*(float*)(veh+V_GEAR+4);   /* transmission revs */
     l[0]=0;
@@ -236,6 +237,9 @@ static void drive_log(u8 *veh, float inT, float inB, float inC, float gas, float
     u_cat(l,sizeof l," clutch="); ftoa2(n,gc); u_cat(l,sizeof l,n);
     u_cat(l,sizeof l," rpm="); ftoa2(n,rpm); u_cat(l,sizeof l,n);
     u_cat(l,sizeof l," ffb="); ftoa2(n,ffb_last_force()); u_cat(l,sizeof l,n);
+    { int k, j; float *sn[2]={snap_pre,snap_post}; const char *nm[2]={" | before-process: "," | after-process: "};
+      const char *lab[8]={"gear=","flags=","revs=","clutch=","thr_used=","gas=","brake=","vflags="};
+      for(k=0;k<2;k++){ u_cat(l,sizeof l,nm[k]); for(j=0;j<8;j++){ u_cat(l,sizeof l,lab[j]); ftoa2(n,sn[k][j]); u_cat(l,sizeof l,n); u_cat(l,sizeof l," "); } } }
     u_cpy(p,sizeof p,g_dir); u_cat(p,sizeof p,"WheelModCE-drive.log");
     h=CreateFileA(p,GENERIC_WRITE,FILE_SHARE_READ,0,OPEN_ALWAYS,0,0); if(h==INVALID_HANDLE_VALUE) return;
     SetFilePointer(h,0,0,FILE_END); WriteFile(h,l,u_len(l),&w,0); WriteFile(h,"\r\n",2,&w,0); CloseHandle(h);
@@ -243,12 +247,16 @@ static void drive_log(u8 *veh, float inT, float inB, float inC, float gas, float
 static void motion_update(u8 *veh, float gas_in, float steer_in_, int gear);
 static void ffb_frame(u8 *veh, u8 *hd, float steer_rad, float lockdeg, float half);
 
-void __cdecl wm_pre(u8 *veh){ (void)veh; }
+static void snap(u8 *veh, float *o){ u8 *t=veh+V_GEAR;
+    o[0]=*(unsigned short*)t; o[1]=*(unsigned short*)(t+2); o[2]=*(float*)(t+4); o[3]=*(float*)(t+0x10);
+    o[4]=*(float*)(t+0x14); o[5]=*(float*)(veh+V_GAS); o[6]=*(float*)(veh+V_BRAKE); o[7]=(float)((*(unsigned*)(veh+0xF64))&0xFF); }
+void __cdecl wm_pre(u8 *veh){ if(veh==s_car&&s_active_frame) snap(veh,snap_pre); }
 
 /* after CAutomobile::Process: our steering and pedals overwrite the game's */
 void __cdecl wm_post(u8 *veh){
     DWORD now=GetTickCount(); float inS,inT,inB,inC,gas,brake,steer,lock,half,lockdeg,frac,ce; u8 *hd; int maxg,up,down,patched;
     gear_patch(0);
+    if(veh==s_car&&s_active_frame) snap(veh,snap_post);
     if(W.id<0&&now>=g_next_search){ static int said; wheel_find(); g_next_search=now+5000;
         if(W.id<0&&!said){ logl("No wheel found yet (checked again every 5 seconds).",0); said=1; } }
     if(!wheel_controls(veh)){ if(veh==s_car){ s_active_frame=0; s_car=0; g_block_car=0; ffb_set(0); } return; }   /* left the car or the game took over: move the wheel again to take over */
