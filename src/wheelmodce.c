@@ -9,7 +9,7 @@
 #include "ffb.h"
 
 typedef unsigned char u8;
-#define VERSION "0.3.1"
+#define VERSION "0.3.2"
 
 /* ---------- car / ped layout (same in GTAIV.exe 1.0.7.0 and EFLC.exe 1.1.2.0, from IV-SDK) ---- */
 #define V_MATRIX     0x20     /* CEntity::m_pMatrix, position at +0x30 */
@@ -65,7 +65,7 @@ static struct {
     float rot_deg,ratio,quick,steer_dz,pedal_dz,pedal_sat,reverse_speed;
     int btn_up,btn_down;
     int sequential, patch_gearbox, manual_clutch, throttle_cut, shift_ms; float clutch_in;
-    int takeover_on_move;
+    int takeover_on_move, debug_log;
     int ffb_on, ffb_invert, air_light; float ffb_gain, spring_min, spring_max, spring_full, damper_max, damper_min, damper_fade,
           lock_str, sat_damp, sat_gain, sat_full, sat_peak, detail_gain, coll_gain, coll_g;
 } C;
@@ -94,6 +94,7 @@ static const char *DEFAULT_INI =
 "ThrottleCut=1\r\nShiftTimeMs=150\r\n"
 "\r\n[Behaviour]\r\n"
 "TakeOverOnlyWhenMoved=1   ; the wheel takes over the car once you move it, so a controller still works\r\n"
+"DebugLog=1   ; 1 = write what the car does twice a second to WheelModCE-drive.log (for testing)\r\n"
 "\r\n[ForceFeedback]\r\n"
 "FfbEnabled=1\r\nFfbGain=1   ; overall strength of everything below\r\n"
 "FfbInvert=0   ; set to 1 if the wheel pushes AWAY from the centre instead of towards it\r\n"
@@ -135,6 +136,7 @@ static void load_settings(void){
     ini("Gearbox","ClutchMode","Auto",b,64); C.manual_clutch=u_ieq(b,"manual");
     C.clutch_in=ini_f("Gearbox","ClutchInTime",0.35f); C.throttle_cut=ini_i("Gearbox","ThrottleCut",1); C.shift_ms=ini_i("Gearbox","ShiftTimeMs",150);
     C.takeover_on_move=ini_i("Behaviour","TakeOverOnlyWhenMoved",1);
+    C.debug_log=ini_i("Behaviour","DebugLog",1);
     C.ffb_on=ini_i("ForceFeedback","FfbEnabled",1); C.ffb_gain=ini_f("ForceFeedback","FfbGain",1); C.ffb_invert=ini_i("ForceFeedback","FfbInvert",0);
     C.spring_min=ini_f("ForceFeedback","SpringMin",0.2f); C.spring_max=ini_f("ForceFeedback","SpringMax",0.7f); C.spring_full=ini_f("ForceFeedback","SpringFullSpeed",30);
     C.damper_max=ini_f("ForceFeedback","DamperMax",0.8f); C.damper_min=ini_f("ForceFeedback","DamperMin",0.18f); C.damper_fade=ini_f("ForceFeedback","DamperFadeSpeed",15);
@@ -216,6 +218,31 @@ static int wheel_controls(u8 *veh){
     return 1;
 }
 
+
+/* ---------- test log: what the pedals say and what the car does, twice a second ---------- */
+static void ftoa2(char *o, float v){ char t[16]; int neg=v<0; unsigned w, f; if(neg) v=-v; if(v>99999) v=99999;
+    w=(unsigned)v; f=(unsigned)((v-(float)w)*100+0.5f); if(f>=100){ w++; f-=100; }
+    o[0]=0; if(neg) u_cat(o,16,"-"); u_dec(t,w); u_cat(o,16,t); u_cat(o,16,"."); if(f<10) u_cat(o,16,"0"); u_dec(t,f); u_cat(o,16,t); }
+static DWORD d_next;
+static void drive_log(u8 *veh, float inT, float inB, float inC, float gas, float brake){
+    char l[400], n[16], p[700]; HANDLE h; DWORD w, now=GetTickCount(); unsigned short gg; float gc, rpm;
+    if(!C.debug_log||now<d_next) return; d_next=now+500;
+    gg=*(unsigned short*)(veh+V_GEAR); gc=*(float*)(veh+V_CLUTCH); rpm=*(float*)(veh+V_ENGINE_RPM);
+    l[0]=0;
+    u_cat(l,sizeof l,"t="); u_dec(n,now/100%100000); u_cat(l,sizeof l,n);
+    u_cat(l,sizeof l," speed="); ftoa2(n,s_speed); u_cat(l,sizeof l,n);
+    u_cat(l,sizeof l," pedals T/B/C="); ftoa2(n,inT); u_cat(l,sizeof l,n); u_cat(l,sizeof l,"/"); ftoa2(n,inB); u_cat(l,sizeof l,n); u_cat(l,sizeof l,"/"); ftoa2(n,inC); u_cat(l,sizeof l,n);
+    u_cat(l,sizeof l," raw Y/Z/R="); u_dec(n,W.ax[1]); u_cat(l,sizeof l,n); u_cat(l,sizeof l,"/"); u_dec(n,W.ax[2]); u_cat(l,sizeof l,n); u_cat(l,sizeof l,"/"); u_dec(n,W.ax[3]); u_cat(l,sizeof l,n);
+    u_cat(l,sizeof l," out gas/brake="); ftoa2(n,gas); u_cat(l,sizeof l,n); u_cat(l,sizeof l,"/"); ftoa2(n,brake); u_cat(l,sizeof l,n);
+    u_cat(l,sizeof l," gear mine/game="); if(s_sel<0) u_cat(l,sizeof l,"R"); else { u_dec(n,(unsigned)s_sel); u_cat(l,sizeof l,n); }
+    u_cat(l,sizeof l,"/"); u_dec(n,gg); u_cat(l,sizeof l,n);
+    u_cat(l,sizeof l," clutch="); ftoa2(n,gc); u_cat(l,sizeof l,n);
+    u_cat(l,sizeof l," rpm="); ftoa2(n,rpm); u_cat(l,sizeof l,n);
+    u_cat(l,sizeof l," ffb="); ftoa2(n,ffb_last_force()); u_cat(l,sizeof l,n);
+    u_cpy(p,sizeof p,g_dir); u_cat(p,sizeof p,"WheelModCE-drive.log");
+    h=CreateFileA(p,GENERIC_WRITE,FILE_SHARE_READ,0,OPEN_ALWAYS,0,0); if(h==INVALID_HANDLE_VALUE) return;
+    SetFilePointer(h,0,0,FILE_END); WriteFile(h,l,u_len(l),&w,0); WriteFile(h,"\r\n",2,&w,0); CloseHandle(h);
+}
 static void motion_update(u8 *veh, float gas_in, float steer_in_, int gear);
 static void ffb_frame(u8 *veh, u8 *hd, float steer_rad, float lockdeg, float half);
 
@@ -289,6 +316,7 @@ void __cdecl wm_post(u8 *veh){
     }
     motion_update(veh,inT,inS,s_sel);
     ffb_frame(veh,hd,steer,lockdeg,half);
+    drive_log(veh,inT,inB,inC,gas,brake);
     s_last_ms=now;
 }
 
