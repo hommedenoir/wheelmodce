@@ -9,7 +9,7 @@
 #include "ffb.h"
 
 typedef unsigned char u8;
-#define VERSION "0.3.5"
+#define VERSION "0.3.6"
 
 /* ---------- car / ped layout (same in GTAIV.exe 1.0.7.0 and EFLC.exe 1.1.2.0, from IV-SDK) ---- */
 #define V_MATRIX     0x20     /* CEntity::m_pMatrix, position at +0x30 */
@@ -67,7 +67,7 @@ static struct {
     int sequential, patch_gearbox, manual_clutch, throttle_cut, shift_ms; float clutch_in;
     int takeover_on_move, debug_log;
     int ffb_on, ffb_invert, air_light; float ffb_gain, spring_min, spring_max, spring_full, damper_max, damper_min, damper_fade,
-          lock_str, sat_damp, sat_gain, sat_full, sat_peak, detail_gain, coll_gain, coll_g;
+          lock_str, sat_damp, sat_wheel_deg, sat_gain, sat_full, sat_peak, detail_gain, coll_gain, coll_g;
 } C;
 static char g_ini[700];
 static const char *DEFAULT_INI =
@@ -102,7 +102,8 @@ static const char *DEFAULT_INI =
 "DamperMax=0.8   ; heaviness when standing still (0..1)\r\nDamperMin=0.18   ; heaviness at speed\r\nDamperFadeSpeed=15   ; m/s\r\n"
 "SoftLockStrength=1   ; resistance at the car's steering lock\r\n"
 "SatGain=0.8   ; tyre force: weight in corners, goes light when the front slides\r\n"
-"SatDamping=0.35   ; extra damping that grows with speed, stops the wheel swinging past the centre\r\nSatFullSpeed=12   ; m/s\r\nSatPeakDeg=0   ; 0 = from the car's handling\r\n"
+"SatDamping=0.6   ; damping that grows with speed and with quick steering, stops the wheel swinging past the centre\r\n"
+"SatWheelDeg=45   ; the tyre force needs at least this many degrees of steering-wheel movement to build up fully\r\nSatFullSpeed=12   ; m/s\r\nSatPeakDeg=0   ; 0 = from the car's handling\r\n"
 "DetailGain=0.4   ; bumps and body movement\r\nCollisionGain=0.8   ; jolt when you hit something\r\nCollisionG=3   ; how hard an impact must be, in g\r\n"
 "AirMakesLight=1   ; steering goes light when the front wheels leave the ground\r\n";
 
@@ -140,7 +141,7 @@ static void load_settings(void){
     C.ffb_on=ini_i("ForceFeedback","FfbEnabled",1); C.ffb_gain=ini_f("ForceFeedback","FfbGain",1); C.ffb_invert=ini_i("ForceFeedback","FfbInvert",0);
     C.spring_min=ini_f("ForceFeedback","SpringMin",0.2f); C.spring_max=ini_f("ForceFeedback","SpringMax",0.7f); C.spring_full=ini_f("ForceFeedback","SpringFullSpeed",30);
     C.damper_max=ini_f("ForceFeedback","DamperMax",0.8f); C.damper_min=ini_f("ForceFeedback","DamperMin",0.18f); C.damper_fade=ini_f("ForceFeedback","DamperFadeSpeed",15);
-    C.lock_str=ini_f("ForceFeedback","SoftLockStrength",1); C.sat_gain=ini_f("ForceFeedback","SatGain",0.8f); C.sat_damp=ini_f("ForceFeedback","SatDamping",0.35f); C.sat_full=ini_f("ForceFeedback","SatFullSpeed",12);
+    C.lock_str=ini_f("ForceFeedback","SoftLockStrength",1); C.sat_gain=ini_f("ForceFeedback","SatGain",0.8f); C.sat_damp=ini_f("ForceFeedback","SatDamping",0.6f); C.sat_wheel_deg=ini_f("ForceFeedback","SatWheelDeg",45); C.sat_full=ini_f("ForceFeedback","SatFullSpeed",12);
     C.sat_peak=ini_f("ForceFeedback","SatPeakDeg",0); C.detail_gain=ini_f("ForceFeedback","DetailGain",0.4f);
     C.coll_gain=ini_f("ForceFeedback","CollisionGain",0.8f); C.coll_g=ini_f("ForceFeedback","CollisionG",3); C.air_light=ini_i("ForceFeedback","AirMakesLight",1);
 }
@@ -199,6 +200,7 @@ void *g_block_car, *g_block_trans, *g_up_cont, *g_up_skip, *g_down_cont, *g_down
 static void gear_patch(int on){ (void)on; }   /* kept for the call sites; blocking is per car via g_block_car */
 
 /* ---------- driving state ---------- */
+static float g_lock_rad=0.6f;   /* this car's steering lock in radians (for the force feedback) */
 static u8 *s_car;                  /* the player's car we last drove */
 static int s_took_over, s_sel=1, s_up_was, s_down_was, s_active_frame;
 static float s_ref_steer=-2, s_mod_clutch=1, s_speed, s_last_pos[3];
@@ -302,6 +304,7 @@ void __cdecl wm_post(u8 *veh){
 
     /* steering: the wheel's range is matched to this car's steering lock */
     lock=hd?*(float*)(hd+H_STEERLOCK):0.6f; if(lock>3.2f) lock=lock*PI_/180; if(lock<=0) lock=0.6f;
+    g_lock_rad=lock;
     lockdeg=lock*180/PI_; half=maxf(90,C.rot_deg/2);
     lockdeg=minf(half,maxf(30,lockdeg*C.ratio/maxf(0.1f,C.quick)));
     frac=clampf(inS*half/lockdeg,-1,1);
@@ -425,15 +428,20 @@ static void ffb_frame(u8 *veh, u8 *hd, float steer_rad, float lockdeg, float hal
     speed=fabsf_(s_speed);
     spring=C.spring_min+(C.spring_max-C.spring_min)*minf(1,speed/maxf(1,C.spring_full));
     damper=C.damper_max+(C.damper_min-C.damper_max)*minf(1,speed/maxf(1,C.damper_fade));
-    damper+=C.sat_damp*clampf((m_lng-1)/maxf(1,C.sat_full-1),0,1);   /* more damping at speed, where the tyre force acts */
     lockfrac=minf(1,lockdeg/half);
     fs=-spring*clampf(x/lockfrac,-1,1);
     fd=-damper*clampf(f_vel*0.5f,-1,1);
+    /* damping against the tyre force: measured in "full locks per second", so quick steering
+       (small lock in wheel degrees, stiff tyre force at the wheel) gets more damping */
+    fd+=-C.sat_damp*clampf((m_lng-1)/maxf(1,C.sat_full-1),0,1)*clampf(f_vel*0.25f/maxf(0.02f,lockfrac),-1,1);
     over=fabsf_(x)-lockfrac; fk=over>0?-signf(x)*minf(1,over*25)*C.lock_str:0;
     if(m_valid){
         float raw=hd?*(float*)(hd+H_TRACTION_LAT):0, peak=C.sat_peak>0?C.sat_peak*PI_/180:(raw>1.5f?raw*PI_/180:raw);
         float latf, travel, slip, fade, grip=1, hp;
         if(peak<0.1f||peak>0.6f) peak=0.3f;
+        /* spread the tyre force over at least SatWheelDeg of steering-wheel movement:
+           road-wheel radians per steering-wheel degree = lock / lockdeg */
+        peak=maxf(peak,C.sat_wheel_deg*(g_lock_rad/maxf(1,lockdeg)));
         latf=m_lat+m_yaw*1.3f;                                     /* front axle ~1.3 m ahead */
         travel=atan2f_(latf,maxf(2,fabsf_(m_lng)));
         slip=travel-(-steer_rad);                                  /* wheel angle, right = positive */
