@@ -9,6 +9,8 @@ static const wm_sig WM_SIG_SHIFT_UP   = { "gearbox shift up",   "0F 2F F5 76 ?? 
 static const wm_sig WM_SIG_SHIFT_DOWN = { "gearbox shift down", "66 83 FA 01 7E ?? F3 0F 10 54 86 ?? F3 0F 59 05 ?? ?? ?? ??", 4 };
 /* the call to CAutomobile::Process (same spot IV-SDK hooks); we run right after it */
 static const wm_sig WM_SIG_CAR_PROCESS = { "car processing", "8B CE E8 ?? ?? ?? ?? 8B CE E8 ?? ?? ?? ?? 8B 46 28 C1 E8 0A 83 E0 1F 75 ?? 8B 96 1C 0E 00 00", 9 };
+/* the same call in the motorbike's processing (CBike), which ends with the same three calls */
+static const wm_sig WM_SIG_BIKE_PROCESS = { "motorbike processing", "C6 80 B2 00 00 00 01 8B CE E8 ?? ?? ?? ?? 8B CE E8 ?? ?? ?? ?? 8B CE E8 ?? ?? ?? ?? 5F 5E B0 01 5B C3", 16 };
 /* FindPlayerPed(): returns the player's character */
 static const wm_sig WM_SIG_FIND_PLAYER = { "find player", "CC CC A1 ?? ?? ?? ?? 83 F8 FF 74 ?? 8B 04 85 ?? ?? ?? ?? 85 C0 74 ?? 8B 80 8C 05 00 00 C3", 2 };
 

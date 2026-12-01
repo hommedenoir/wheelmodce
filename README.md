@@ -7,10 +7,11 @@ own exe load `WheelModCE.dll`, and the mod finds what it needs in the game by **
 
 Sister project of [wheelmodIV](https://github.com/hommedenoir/wheelmodiv), which runs on IV-SDK .NET.
 
-> **Test build 0.4.** Steering, throttle, brake, clutch pedal, sequential gearbox on the paddles, force feedback,
+> **Test build 0.5.** Steering, throttle, brake, clutch pedal, sequential gearbox on the paddles, force feedback,
 > on-screen gear display. Not in yet: wheel-button actions (horn, indicators, ...).
 
-## What works in 0.4
+## What works in 0.5
+- Cars and motorbikes (bikes since 0.5: their processing is hooked through the same stub).
 - Any wheel the Windows game-controller panel sees: the one in `WheelModCE.ini`, otherwise the first
   wheel found (Thrustmaster, Logitech, Fanatec, Moza, Simucube, Simagic, Asetek, Cammus, PXN, or any
   device with 3+ axes and 6+ buttons). Xbox pads are never picked.

@@ -10,7 +10,7 @@
 #include "hud.h"
 
 typedef unsigned char u8;
-#define VERSION "0.4.3"
+#define VERSION "0.5"
 
 /* ---------- car / ped layout (same in GTAIV.exe 1.0.7.0 and EFLC.exe 1.1.2.0, from IV-SDK) ---- */
 #define V_MATRIX     0x20     /* CEntity::m_pMatrix, position at +0x30 */
@@ -599,6 +599,12 @@ static void start(void){
     VirtualProtect(site,5,old,&old);
     FlushInstructionCache(GetCurrentProcess(),site,5);
     logl("Hook installed. The wheel is looked for once the game is running.",0);
+    /* motorbikes: their processing calls the same function; send it through the same stub */
+    { u8 *bs=find(&WM_SIG_BIKE_PROCESS);
+      if(bs&&*bs==0xE8&&bs+5+*(int*)(bs+1)==(u8*)g_orig_process&&VirtualProtect(bs,5,PAGE_EXECUTE_READWRITE,&old)){
+          *(int*)(bs+1)=(int)((u8*)wm_car_stub-(bs+5)); VirtualProtect(bs,5,old,&old); FlushInstructionCache(GetCurrentProcess(),bs,5);
+          logl("Motorbikes: hooked too",0); }
+      else logl("Motorbikes: not supported in this game version",0); }
     CreateThread(0,0,watchdog,0,0,0);
     /* NOT here: the joystick functions load other DLLs, which can freeze the game while it starts
        (Windows loader lock). The first search happens in wm_post, inside the running game. */

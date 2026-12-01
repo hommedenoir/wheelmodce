@@ -10,8 +10,8 @@ static void scan_mapped(const u8*b){
   u8*img=calloc(1,soi); const u8*sh=b+pe+24+*(unsigned short*)(b+pe+20); unsigned i;
   memcpy(img,b,0x1000);
   for(i=0;i<nsec;i++){const u8*s=sh+40*i; memcpy(img+*(unsigned*)(s+12),b+*(unsigned*)(s+20),*(unsigned*)(s+16));}
-  for(i=0;i<nsec;i++){const u8*s=sh+40*i; if(!memcmp(s,".text",5)){ const wm_sig*g[5]={&WM_SIG_CAR_PROCESS,&WM_SIG_FIND_PLAYER,&WM_SIG_SHIFT_UP,&WM_SIG_SHIFT_DOWN,&WM_SIG_D3D_DEVICE};
-     for(int k=0;k<5;k++){unsigned long at=0;int h=ss_find(img+*(unsigned*)(s+12),*(unsigned*)(s+8),g[k],&at);
+  for(i=0;i<nsec;i++){const u8*s=sh+40*i; if(!memcmp(s,".text",5)){ const wm_sig*g[6]={&WM_SIG_BIKE_PROCESS,&WM_SIG_CAR_PROCESS,&WM_SIG_FIND_PLAYER,&WM_SIG_SHIFT_UP,&WM_SIG_SHIFT_DOWN,&WM_SIG_D3D_DEVICE};
+     for(int k=0;k<6;k++){unsigned long at=0;int h=ss_find(img+*(unsigned*)(s+12),*(unsigned*)(s+8),g[k],&at);
        printf("    %s: %d match, VA %08X\n",g[k]->name,h,0x400000+*(unsigned*)(s+12)+(unsigned)at);}}}
   free(img);
 }
