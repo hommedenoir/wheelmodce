@@ -37,7 +37,7 @@ static void rect(float x,float y,float w,float h,DWORD c){
 static unsigned char seg_of(char ch){
     switch(ch){ case '0': return 0x3F; case '1': return 0x06; case '2': return 0x5B; case '3': return 0x4F; case '4': return 0x66;
         case '5': return 0x6D; case '6': return 0x7D; case '7': return 0x07; case '8': return 0x7F; case '9': return 0x6F;
-        case 'r': return 0x50; case 'n': return 0x54; case '-': return 0x40; default: return 0; }
+        case 'r': return 0x50; case 'P': return 0x73; case 'n': return 0x54; case '-': return 0x40; default: return 0; }
 }
 static void diag(float x1,float y1,float x2,float y2,float t,DWORD on){   /* stepped diagonal */
     int i, n=8; for(i=0;i<n;i++){ float f=(float)i/(n-1); rect(x1+(x2-x1)*f-t/2,y1+(y2-y1)*f-t/2,t,(y2-y1)/n+t,on); }
@@ -75,6 +75,10 @@ static void build(void){
     if(kmh<0) kmh=-kmh; if(kmh>999) kmh=999;
     do{ d[nd++]=(char)('0'+kmh%10); kmh/=10; }while(kmh&&nd<3);
     for(i=0;i<nd;i++) glyph(d[i],x0+W-(i+1)*38*sc-10*sc,y0+50*sc,30*sc,52*sc,6*sc,white);
+    /* last wheel button pressed (shown 3 s): its number for [ButtonMap]; D-pad = P1..P4 (up, right, down, left) */
+    if(HUD.last_btn>0){ int b=HUD.last_btn; float bx=x0+W-12*sc, by=y0+29*sc, cw=11*sc, ch=17*sc; DWORD y=0xFFF0D020; char c3[3]; int n=0, j;
+        if(b>100){ c3[n++]=(char)('0'+(b-100)); c3[n++]='P'; } else { do{ c3[n++]=(char)('0'+b%10); b/=10; }while(b&&n<2); }
+        for(j=0;j<n;j++) glyph(c3[j],bx-(j+1)*(cw+3*sc),by,cw,ch,2.5f*sc,y); }
     /* little "km/h" marker under the speed */
     rect(x0+W-40*sc,y0+110*sc,30*sc,4*sc,0x80FFFFFF);
     /* inputs panel on the left: clutch, brake, throttle, force feedback; steering bar underneath */

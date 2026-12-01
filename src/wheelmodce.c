@@ -8,9 +8,10 @@
 #include "sigscan.h"
 #include "ffb.h"
 #include "hud.h"
+#include "buttons.h"
 
 typedef unsigned char u8;
-#define VERSION "0.5"
+#define VERSION "0.6"
 
 /* ---------- car / ped layout (same in GTAIV.exe 1.0.7.0 and EFLC.exe 1.1.2.0, from IV-SDK) ---- */
 #define V_MATRIX     0x20     /* CEntity::m_pMatrix, position at +0x30 */
@@ -97,6 +98,13 @@ static const char *DEFAULT_INI =
 "TakeOverOnlyWhenMoved=1   ; the wheel takes over the car once you move it, so a controller still works\r\n"
 "DebugLog=1   ; 1 = write what the car does twice a second to WheelModCE-drive.log (for testing)\r\n"
 "FfbLog=1   ; 1 = write every part of the force 25 times a second to WheelModCE-ffb.log (for testing)\r\n"
+"\r\n[ButtonMap]\r\n"
+"; Wheel buttons (Button1..Button32) and D-pad (PovUp, PovRight, PovDown, PovLeft). The gear display shows the number\r\n"
+"; of the last button you pressed for 3 seconds (D-pad = P1 up, P2 right, P3 down, P4 left).\r\n"
+"; Actions: none, Horn, Hazards, IndicatorLeft, IndicatorRight, Headlights (auto/on/off), Siren, InteriorLight,\r\n"
+";          WheelOnOff (same as F7), Key:<key> = hold that key, e.g. Key:Up (phone), Key:V (camera), Key:F (get out)\r\n"
+"HornKey=G   ; the game's horn key (GTA IV settings > controls)\r\n"
+"PovUp=Hazards\r\nPovRight=IndicatorRight\r\nPovDown=none\r\nPovLeft=IndicatorLeft\r\n"
 "\r\n[Display]\r\n"
 "ShowHud=1   ; gear, speed and rev bar in the bottom right corner while you drive with the wheel\r\n"
 "HudScale=1   ; size of the display\r\n"
@@ -145,6 +153,7 @@ static void load_settings(void){
     ini("Gearbox","ClutchMode","Auto",b,64); C.manual_clutch=u_ieq(b,"manual");
     C.clutch_in=ini_f("Gearbox","ClutchInTime",0.35f); C.throttle_cut=ini_i("Gearbox","ThrottleCut",1); C.shift_ms=ini_i("Gearbox","ShiftTimeMs",150);
     C.takeover_on_move=ini_i("Behaviour","TakeOverOnlyWhenMoved",1);
+    buttons_load(g_ini);
     C.debug_log=ini_i("Behaviour","DebugLog",1);
     C.ffb_log=ini_i("Behaviour","FfbLog",1);
     C.show_hud=ini_i("Display","ShowHud",1); C.hud_scale=ini_f("Display","HudScale",1); C.hud_x=ini_f("Display","HudX",91.9f); C.hud_y=ini_f("Display","HudY",88.5f); C.show_inputs=ini_i("Display","ShowInputs",0);
@@ -158,7 +167,7 @@ static void load_settings(void){
 
 /* ---------- wheel input (winmm joystick API: works with any DirectInput wheel) ---------- */
 static const unsigned short WHEEL_MAKERS[]={0x044F,0x046D,0x0EB7,0x346E,0x16D0,0x0483,0x3670,0x2433,0x3416,0x11FF};
-static struct { int id; unsigned vid,pid; unsigned mn[6],mx[6]; unsigned ax[6]; unsigned buttons; } W={-1};
+static struct { int id; unsigned vid,pid; unsigned mn[6],mx[6]; unsigned ax[6]; unsigned buttons, pov; } W={-1};
 static DWORD g_next_search;
 
 static unsigned rdu(const u8*p){ return *(const unsigned*)p; }
@@ -188,7 +197,7 @@ static int wheel_poll(void){
     if(W.id<0) return 0;
     for(i=0;i<13;i++) j[i]=0; j[0]=52; j[1]=0xFF;              /* JOYINFOEX, JOY_RETURNALL */
     if(joyGetPosEx((unsigned)W.id,j)!=0){ W.id=-1; logl("Wheel disconnected",0); return 0; }
-    for(i=0;i<6;i++) W.ax[i]=j[2+i]; W.buttons=j[8]; return 1;
+    for(i=0;i<6;i++) W.ax[i]=j[2+i]; W.buttons=j[8]; W.pov=j[10]; return 1;
 }
 static float axis01(int i){ float r,f; if(i<0||i>5) return 0; r=(float)W.mx[i]-(float)W.mn[i]; if(r<=0) return 0;
     f=((float)W.ax[i]-(float)W.mn[i])/r; return clampf(f,0,1); }
@@ -216,7 +225,7 @@ static u8 *s_car;                  /* the player's car we last drove */
 static int s_took_over, s_sel=1, s_up_was, s_down_was, s_active_frame;
 static float s_ref_steer=-2, s_mod_clutch=1, s_speed, s_last_pos[3];
 static DWORD s_shift_until, s_last_ms, s_last_pos_ms;
-static int s_logged_drive;
+static int s_logged_drive, s_enabled=1, s_f7_was, s_new_car_btn;
 
 static int wheel_controls(u8 *veh){
     u8 *ped, *pi;
@@ -273,7 +282,16 @@ void __cdecl wm_post(u8 *veh){
     if(veh==s_car&&s_active_frame) snap(veh,snap_post);
     if(W.id<0&&now>=g_next_search){ static int said; wheel_find(); g_next_search=now+5000;
         if(W.id<0&&!said){ logl("No wheel found yet (checked again every 5 seconds).",0); said=1; } }
-    if(!wheel_controls(veh)){ if(veh==s_car){ s_active_frame=0; s_car=0; g_block_car=0; g_block_trans=0; ffb_set(0); HUD.visible=0; } return; }   /* left the car or the game took over: move the wheel again to take over */
+    /* F7 or a WheelOnOff button: wheel on/off */
+    if(W.id>=0&&g_find_player&&*(u8**)(veh+V_DRIVER)==(u8*)g_find_player()){
+        int f7=(GetAsyncKeyState(0x76)&0x8000)!=0;
+        if(!s_enabled&&wheel_poll()) buttons_check_toggle(W.buttons,W.pov);
+        if((f7&&!s_f7_was)||buttons_toggle_requested()){ s_enabled=!s_enabled; logl(s_enabled?"Wheel switched on":"Wheel switched off (F7 or WheelOnOff to switch back on)",0);
+            if(!s_enabled){ s_active_frame=0; s_car=0; g_block_car=0; g_block_trans=0; ffb_set(0); HUD.visible=0; buttons_release(); } }
+        s_f7_was=f7;
+        if(!s_enabled) return; }
+    if(!wheel_controls(veh)){ if(veh==s_car){ s_active_frame=0; s_car=0; g_block_car=0; g_block_trans=0; ffb_set(0); HUD.visible=0; buttons_release(); } return; }   /* left the car or the game took over: move the wheel again to take over */
+    { static u8 *last_btn_car; if(veh!=last_btn_car){ last_btn_car=veh; s_new_car_btn=1; } }
     if(veh!=s_car){ s_car=veh; s_took_over=0; s_ref_steer=-2; s_sel=1; s_speed=0; s_last_pos_ms=0; s_mod_clutch=1; }
     if(!wheel_poll()) return;
 
@@ -291,6 +309,7 @@ void __cdecl wm_post(u8 *veh){
         if(!s_logged_drive){ logl("Wheel took over the car - driving with the wheel",0); s_logged_drive=1; }
     }
     s_active_frame=1;
+    buttons_update(veh,W.buttons,W.pov,s_new_car_btn); s_new_car_btn=0;
     g_block_car=(C.sequential&&C.patch_gearbox&&g_gear_patch_ok)?veh:0;
     g_block_trans=g_block_car?veh+V_GEAR:0;
 
@@ -339,7 +358,7 @@ void __cdecl wm_post(u8 *veh){
     if(C.show_hud){ static int tried; if(!tried){ char st[120]; tried=1;
             if(hud_install(g_pdev,st,sizeof st)) logl("Gear display ready",0); else logl("Gear display not available: ",st); }
         HUD.gear=s_sel; HUD.maxgear=maxg; HUD.speed_kmh=s_speed*3.6f; HUD.revs=*(float*)(veh+V_GEAR+4); HUD.scale=C.hud_scale; HUD.posx=C.hud_x; HUD.posy=C.hud_y;
-        HUD.show_inputs=C.show_inputs; HUD.in_t=inT; HUD.in_b=inB; HUD.in_c=inC; HUD.ffb=ffb_last_force(); HUD.steer=inS;
+        HUD.show_inputs=C.show_inputs; HUD.in_t=inT; HUD.in_b=inB; HUD.in_c=inC; HUD.ffb=ffb_last_force(); HUD.steer=inS; HUD.last_btn=(buttons_last_pressed()&&GetTickCount()-buttons_last_time()<3000)?buttons_last_pressed():0;
         HUD.visible=1; g_post_ms=GetTickCount(); }
     { static DWORD chk; static int said; if(C.show_hud&&!said){ if(!chk) chk=GetTickCount()+5000; else if(GetTickCount()>chk){ char b[80], n[12];
           int d_,sc_,es_; char b2[200];

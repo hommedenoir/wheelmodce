@@ -66,5 +66,8 @@ __declspec(dllimport) unsigned long WINAPI VirtualQuery(const void*,void*,unsign
 __declspec(dllimport) void* WINAPI Direct3DCreate9(unsigned);
 __declspec(dllimport) HWND WINAPI CreateWindowExA(DWORD,const char*,const char*,DWORD,int,int,int,int,HWND,void*,void*,void*);
 __declspec(dllimport) BOOL WINAPI DestroyWindow(HWND);
+__declspec(dllimport) unsigned WINAPI SendInput(unsigned,void*,int);
+__declspec(dllimport) unsigned WINAPI MapVirtualKeyA(unsigned,unsigned);
+__declspec(dllimport) short WINAPI GetAsyncKeyState(int);
 __declspec(dllimport) long WINAPI DirectInput8Create(void*,DWORD,const GUID*,void**,void*);
 #endif
