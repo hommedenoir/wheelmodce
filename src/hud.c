@@ -75,8 +75,24 @@ static void build(void){
     if(kmh<0) kmh=-kmh; if(kmh>999) kmh=999;
     do{ d[nd++]=(char)('0'+kmh%10); kmh/=10; }while(kmh&&nd<3);
     for(i=0;i<nd;i++) glyph(d[i],x0+W-(i+1)*38*sc-10*sc,y0+50*sc,30*sc,52*sc,6*sc,white);
-    /* little "km/h" marker: three dots under the speed */
+    /* little "km/h" marker under the speed */
     rect(x0+W-40*sc,y0+110*sc,30*sc,4*sc,0x80FFFFFF);
+    /* inputs panel on the left: clutch, brake, throttle, force feedback; steering bar underneath */
+    if(HUD.show_inputs){
+        float pw=118*sc, px=x0-pw-6*sc, bh=Hh-42*sc, bw=18*sc, gap=(pw-4*bw)/5, st;
+        float v[4]; DWORD col[4]={0xFF3080F0,0xFFF03030,0xFF30D040,0xFFF0A020}; int k;
+        if(px<0) px=x0+W+6*sc;                                         /* no room on the left: go right */
+        v[0]=HUD.in_c; v[1]=HUD.in_b; v[2]=HUD.in_t; v[3]=HUD.ffb<0?-HUD.ffb:HUD.ffb;
+        rect(px,y0,pw,Hh,0x90000000);
+        for(k=0;k<4;k++){ float bx=px+gap+k*(bw+gap), f=v[k]<0?0:(v[k]>1?1:v[k]);
+            rect(bx,y0+10*sc,bw,bh,dim);
+            rect(bx,y0+10*sc+bh*(1-f),bw,bh*f,col[k]); }
+        /* steering: centre line plus marker */
+        st=HUD.steer<-1?-1:(HUD.steer>1?1:HUD.steer);
+        rect(px+8*sc,y0+Hh-22*sc,pw-16*sc,10*sc,dim);
+        rect(px+pw/2-1*sc,y0+Hh-25*sc,2*sc,16*sc,0x80FFFFFF);
+        rect(px+pw/2+st*(pw/2-14*sc)-5*sc,y0+Hh-24*sc,10*sc,14*sc,white);
+    }
 }
 
 static void draw(void *dev){

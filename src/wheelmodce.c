@@ -10,7 +10,7 @@
 #include "hud.h"
 
 typedef unsigned char u8;
-#define VERSION "0.4.2"
+#define VERSION "0.4.3"
 
 /* ---------- car / ped layout (same in GTAIV.exe 1.0.7.0 and EFLC.exe 1.1.2.0, from IV-SDK) ---- */
 #define V_MATRIX     0x20     /* CEntity::m_pMatrix, position at +0x30 */
@@ -66,7 +66,7 @@ static struct {
     float rot_deg,ratio,quick,steer_dz,pedal_dz,pedal_sat,reverse_speed;
     int btn_up,btn_down;
     int sequential, patch_gearbox, manual_clutch, throttle_cut, shift_ms; float clutch_in;
-    int takeover_on_move, debug_log, ffb_log, show_hud; float hud_scale, hud_x, hud_y;
+    int takeover_on_move, debug_log, ffb_log, show_hud, show_inputs; float hud_scale, hud_x, hud_y;
     int ffb_on, ffb_invert, air_light; float ffb_gain, spring_min, spring_max, spring_full, damper_max, damper_min, damper_fade,
           lock_str, sat_damp, sat_wheel_deg, sat_gain, sat_full, sat_peak, detail_gain, coll_gain, coll_g;
 } C;
@@ -102,6 +102,7 @@ static const char *DEFAULT_INI =
 "HudScale=1   ; size of the display\r\n"
 "HudX=91.9   ; where the middle of the display sits: 0 = left edge, 50 = middle, 100 = right edge of the screen\r\n"
 "HudY=88.5   ; 0 = top, 100 = bottom. Example: HudX=50 HudY=92 = bottom middle, clear of the radar and the phone\r\n"
+"ShowInputs=0   ; 1 = bars for clutch (blue), brake (red), throttle (green), force feedback (orange) and steering next to the display\r\n"
 "\r\n[ForceFeedback]\r\n"
 "FfbEnabled=1\r\nFfbGain=1   ; overall strength of everything below\r\n"
 "FfbInvert=0   ; set to 1 if the wheel pushes AWAY from the centre instead of towards it\r\n"
@@ -146,7 +147,7 @@ static void load_settings(void){
     C.takeover_on_move=ini_i("Behaviour","TakeOverOnlyWhenMoved",1);
     C.debug_log=ini_i("Behaviour","DebugLog",1);
     C.ffb_log=ini_i("Behaviour","FfbLog",1);
-    C.show_hud=ini_i("Display","ShowHud",1); C.hud_scale=ini_f("Display","HudScale",1); C.hud_x=ini_f("Display","HudX",91.9f); C.hud_y=ini_f("Display","HudY",88.5f);
+    C.show_hud=ini_i("Display","ShowHud",1); C.hud_scale=ini_f("Display","HudScale",1); C.hud_x=ini_f("Display","HudX",91.9f); C.hud_y=ini_f("Display","HudY",88.5f); C.show_inputs=ini_i("Display","ShowInputs",0);
     C.ffb_on=ini_i("ForceFeedback","FfbEnabled",1); C.ffb_gain=ini_f("ForceFeedback","FfbGain",1); C.ffb_invert=ini_i("ForceFeedback","FfbInvert",0);
     C.spring_min=ini_f("ForceFeedback","SpringMin",0.2f); C.spring_max=ini_f("ForceFeedback","SpringMax",0.7f); C.spring_full=ini_f("ForceFeedback","SpringFullSpeed",30);
     C.damper_max=ini_f("ForceFeedback","DamperMax",0.8f); C.damper_min=ini_f("ForceFeedback","DamperMin",0.18f); C.damper_fade=ini_f("ForceFeedback","DamperFadeSpeed",15);
@@ -338,6 +339,7 @@ void __cdecl wm_post(u8 *veh){
     if(C.show_hud){ static int tried; if(!tried){ char st[120]; tried=1;
             if(hud_install(g_pdev,st,sizeof st)) logl("Gear display ready",0); else logl("Gear display not available: ",st); }
         HUD.gear=s_sel; HUD.maxgear=maxg; HUD.speed_kmh=s_speed*3.6f; HUD.revs=*(float*)(veh+V_GEAR+4); HUD.scale=C.hud_scale; HUD.posx=C.hud_x; HUD.posy=C.hud_y;
+        HUD.show_inputs=C.show_inputs; HUD.in_t=inT; HUD.in_b=inB; HUD.in_c=inC; HUD.ffb=ffb_last_force(); HUD.steer=inS;
         HUD.visible=1; g_post_ms=GetTickCount(); }
     { static DWORD chk; static int said; if(C.show_hud&&!said){ if(!chk) chk=GetTickCount()+5000; else if(GetTickCount()>chk){ char b[80], n[12];
           int d_,sc_,es_; char b2[200];

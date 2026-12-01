@@ -25,7 +25,8 @@ Sister project of [wheelmodIV](https://github.com/hommedenoir/wheelmodiv), which
   drops to zero when the game stops processing the car (pause menu, loading, leaving the car).
 - Gear display (bottom right, while driving with the wheel): gear, speed in km/h, rev bar that turns red
   at the limiter. Drawn through Direct3D 9 (hooked Present), so it does not depend on the game version.
-  [Display] ShowHud / HudScale.
+  [Display] ShowHud / HudScale / HudX / HudY (position in percent of the screen).
+- Optional input bars (ShowInputs=1): clutch, brake, throttle, force feedback, steering.
 - Settings: `WheelModCE.ini` next to the DLL (written with defaults on first start).
 - `WheelModCE.log` lists what was found in the game and which wheel is used.
 
