@@ -9,7 +9,7 @@
 #include "ffb.h"
 
 typedef unsigned char u8;
-#define VERSION "0.3.6"
+#define VERSION "0.3.7"
 
 /* ---------- car / ped layout (same in GTAIV.exe 1.0.7.0 and EFLC.exe 1.1.2.0, from IV-SDK) ---- */
 #define V_MATRIX     0x20     /* CEntity::m_pMatrix, position at +0x30 */
@@ -65,7 +65,7 @@ static struct {
     float rot_deg,ratio,quick,steer_dz,pedal_dz,pedal_sat,reverse_speed;
     int btn_up,btn_down;
     int sequential, patch_gearbox, manual_clutch, throttle_cut, shift_ms; float clutch_in;
-    int takeover_on_move, debug_log;
+    int takeover_on_move, debug_log, ffb_log;
     int ffb_on, ffb_invert, air_light; float ffb_gain, spring_min, spring_max, spring_full, damper_max, damper_min, damper_fade,
           lock_str, sat_damp, sat_wheel_deg, sat_gain, sat_full, sat_peak, detail_gain, coll_gain, coll_g;
 } C;
@@ -95,6 +95,7 @@ static const char *DEFAULT_INI =
 "\r\n[Behaviour]\r\n"
 "TakeOverOnlyWhenMoved=1   ; the wheel takes over the car once you move it, so a controller still works\r\n"
 "DebugLog=1   ; 1 = write what the car does twice a second to WheelModCE-drive.log (for testing)\r\n"
+"FfbLog=1   ; 1 = write every part of the force 25 times a second to WheelModCE-ffb.log (for testing)\r\n"
 "\r\n[ForceFeedback]\r\n"
 "FfbEnabled=1\r\nFfbGain=1   ; overall strength of everything below\r\n"
 "FfbInvert=0   ; set to 1 if the wheel pushes AWAY from the centre instead of towards it\r\n"
@@ -138,6 +139,7 @@ static void load_settings(void){
     C.clutch_in=ini_f("Gearbox","ClutchInTime",0.35f); C.throttle_cut=ini_i("Gearbox","ThrottleCut",1); C.shift_ms=ini_i("Gearbox","ShiftTimeMs",150);
     C.takeover_on_move=ini_i("Behaviour","TakeOverOnlyWhenMoved",1);
     C.debug_log=ini_i("Behaviour","DebugLog",1);
+    C.ffb_log=ini_i("Behaviour","FfbLog",1);
     C.ffb_on=ini_i("ForceFeedback","FfbEnabled",1); C.ffb_gain=ini_f("ForceFeedback","FfbGain",1); C.ffb_invert=ini_i("ForceFeedback","FfbInvert",0);
     C.spring_min=ini_f("ForceFeedback","SpringMin",0.2f); C.spring_max=ini_f("ForceFeedback","SpringMax",0.7f); C.spring_full=ini_f("ForceFeedback","SpringFullSpeed",30);
     C.damper_max=ini_f("ForceFeedback","DamperMax",0.8f); C.damper_min=ini_f("ForceFeedback","DamperMin",0.18f); C.damper_fade=ini_f("ForceFeedback","DamperFadeSpeed",15);
@@ -408,8 +410,19 @@ static float f_lastx, f_vel; static double f_t; static DWORD g_next_ffb; static 
 static char g_ffb_status[120];
 static float sat_curve(float u){ float a=fabsf_(u), mm; if(a<=1) mm=sinf_(a*PI_/2); else mm=maxf(0.25f,1-(a-1)*0.75f); return signf(u)*mm; }
 
+static DWORD fl_next; static HANDLE fl_h;
+static void ffb_log(float x,float vel,float fs,float fd,float fk,float fsat,float fdet,float fc,float force,float steer_rad,float slip){
+    char l[400], n[16], p[700]; DWORD w, now=GetTickCount(); float v[13]; const char *lab[13]={"x=","vel=","spring=","damp=","lock=","tyre=","detail=","crash=","total=","steer=","slip=","lat=","yaw="}; int i;
+    if(!C.ffb_log||now<fl_next) return; fl_next=now+40;
+    if(!fl_h){ u_cpy(p,sizeof p,g_dir); u_cat(p,sizeof p,"WheelModCE-ffb.log");
+        fl_h=CreateFileA(p,GENERIC_WRITE,FILE_SHARE_READ,0,CREATE_ALWAYS,0,0); if(fl_h==INVALID_HANDLE_VALUE){ fl_h=0; C.ffb_log=0; return; } }
+    v[0]=x; v[1]=vel; v[2]=fs; v[3]=fd; v[4]=fk; v[5]=fsat; v[6]=fdet; v[7]=fc; v[8]=force; v[9]=steer_rad; v[10]=slip; v[11]=m_lat; v[12]=m_yaw;
+    l[0]=0; u_cat(l,sizeof l,"ms="); u_dec(n,now%10000000); u_cat(l,sizeof l,n); u_cat(l,sizeof l," v="); ftoa2(n,m_lng); u_cat(l,sizeof l,n);
+    for(i=0;i<13;i++){ u_cat(l,sizeof l," "); u_cat(l,sizeof l,lab[i]); ftoa2(n,v[i]*(i==0||i==1||i==9||i==10?100:1)); u_cat(l,sizeof l,n); }
+    u_cat(l,sizeof l,"\r\n"); WriteFile(fl_h,l,u_len(l),&w,0);
+}
 static void ffb_frame(u8 *veh, u8 *hd, float steer_rad, float lockdeg, float half){
-    float x, dt, vel, speed, spring, damper, lockfrac, fs, fd, fk, fsat=0, fdet=0, fc=0, over, force; double t=now_s();
+    float x, dt, vel, speed, spring, damper, lockfrac, fs, fd, fk, fsat=0, fdet=0, fc=0, over, force, slip_l=0; double t=now_s();
     if(!C.ffb_on) return;
     if(!ffb_ready()){
         DWORD now=GetTickCount(); HWND h; DWORD pid=0; char st[120];
@@ -445,6 +458,7 @@ static void ffb_frame(u8 *veh, u8 *hd, float steer_rad, float lockdeg, float hal
         latf=m_lat+m_yaw*1.3f;                                     /* front axle ~1.3 m ahead */
         travel=atan2f_(latf,maxf(2,fabsf_(m_lng)));
         slip=travel-(-steer_rad);                                  /* wheel angle, right = positive */
+        slip_l=slip;
         fade=clampf((m_lng-1)/maxf(1,C.sat_full-1),0,1);
         if(C.air_light){ float g=front_grounded(veh); if(g>0) f_seen_ground=1; if(g>=0&&f_seen_ground) grip=g; }
         fsat=C.sat_gain*sat_curve(slip/peak)*fade*grip;
@@ -455,6 +469,7 @@ static void ffb_frame(u8 *veh, u8 *hd, float steer_rad, float lockdeg, float hal
     force=(fs+fd+fk+fsat+fdet+fc)*C.ffb_gain;
     if(C.ffb_invert) force=-force;
     ffb_set(force);
+    ffb_log(x,f_vel,fs,fd,fk,fsat,fdet,fc,force,steer_rad,slip_l);
     g_drive_ms=GetTickCount();
 }
 
