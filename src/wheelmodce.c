@@ -8,7 +8,7 @@
 #include "sigscan.h"
 
 typedef unsigned char u8;
-#define VERSION "0.2"
+#define VERSION "0.2.1"
 
 /* ---------- car / ped layout (same in GTAIV.exe 1.0.7.0 and EFLC.exe 1.1.2.0, from IV-SDK) ---- */
 #define V_MATRIX     0x20     /* CEntity::m_pMatrix, position at +0x30 */
@@ -198,7 +198,8 @@ void __cdecl wm_pre(u8 *veh){
 void __cdecl wm_post(u8 *veh){
     DWORD now=GetTickCount(); float inS,inT,inB,inC,gas,brake,steer,lock,half,lockdeg,frac,ce; u8 *hd; int maxg,up,down,patched;
     gear_patch(0);
-    if(W.id<0&&now>=g_next_search){ wheel_find(); g_next_search=now+5000; }
+    if(W.id<0&&now>=g_next_search){ static int said; wheel_find(); g_next_search=now+5000;
+        if(W.id<0&&!said){ logl("No wheel found yet (checked again every 5 seconds).",0); said=1; } }
     if(!wheel_controls(veh)){ if(veh==s_car){ s_active_frame=0; s_car=0; } return; }   /* left the car or the game took over: move the wheel again to take over */
     if(veh!=s_car){ s_car=veh; s_took_over=0; s_ref_steer=-2; s_sel=1; s_speed=0; s_last_pos_ms=0; s_mod_clutch=1; }
     if(!wheel_poll()) return;
@@ -318,8 +319,9 @@ static void start(void){
     *(int*)(site+1)=(int)((u8*)wm_car_stub-(site+5));
     VirtualProtect(site,5,old,&old);
     FlushInstructionCache(GetCurrentProcess(),site,5);
-    logl("Hook installed. Waiting for a wheel and for you to drive.",0);
-    wheel_find(); if(W.id<0) logl("No wheel found yet (checked again every 5 seconds).",0);
+    logl("Hook installed. The wheel is looked for once the game is running.",0);
+    /* NOT here: the joystick functions load other DLLs, which can freeze the game while it starts
+       (Windows loader lock). The first search happens in wm_post, inside the running game. */
 }
 
 __declspec(dllexport) int __stdcall WheelModCE_Init(void){ return 0; }   /* referenced by the patched exe */
