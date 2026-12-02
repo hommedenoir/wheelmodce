@@ -7,7 +7,8 @@ No IV-SDK .NET, ScriptHook or ASI loader needed.
 1. Close the game.
 
 2. Copy WheelModCE-Patcher.exe and WheelModCE.dll into the game folder,
-   next to GTAIV.exe (for TLAD / TBoGT: next to EFLC.exe).
+   next to GTAIV.exe (for TLAD / TBoGT: next to EFLC.exe;
+   Complete Edition: all three stories use GTAIV.exe, so once is enough).
 
 3. Double-click WheelModCE-Patcher.exe.
    It should say "patched" and "Backup saved as ...". Press Enter.
