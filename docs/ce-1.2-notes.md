@@ -1,5 +1,20 @@
 # Complete Edition 1.2 port - notes (2026-12-02)
 
+**Status: done in 1.1.0-beta, tested in game in 1.2.0.43 (everything works). 1.2.0.59 still to check.**
+
+## Signatures and offsets used (1.2.0.43 VA)
+| part | address | note |
+|---|---|---|
+| car processing call | 0xC34535 -> 0xA4B4B0 | same 7 callers as 1.0.7.0's 0x9C9BA0 |
+| motorbike call | 0xCEC554 -> 0xA4B4B0 | |
+| FindPlayerPed | 0x93EBF0 | player info ped at +0x598 (was +0x58C) |
+| shift up | 0xC30600 | `movzx eax,[esi+0x40] / cmp edi,eax / jge short` - own stub (wm_up_stub12) |
+| shift down | 0xC3062B | `cmp dx,1 / jle` - same stub as before |
+| D3D device reader | 0x601BF0, global 0x17ED8D8 | |
+Car fields from about +0xDC0 upward: -0x50 (g_vd). Player info control flags 0x4BC -> 0x4C8 (g_pid).
+Unchanged: matrix +0x20, +0x688, handling struct, wheel struct (0x170, flags +0x164).
+
+
 Test install: D:\666666, GTAIV.exe FileVersion **1.2.0.43** (17,422,976 bytes), episodes as TLAD\ and TBoGT\
 folders inside the game folder (no separate EFLC.exe). Steam's current version is 1.2.0.59 (not checked yet).
 

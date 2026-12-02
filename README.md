@@ -8,7 +8,8 @@ the game by *signature scanning* (searching for known pieces of code) instead of
 not tied to one exe version. Sister project of [wheelmodIV](https://github.com/hommedenoir/wheelmodiv),
 which runs on IV-SDK .NET.
 
-> **1.0.0 beta.** Driven with a Thrustmaster T248 in GTA IV (1.0.7.0) and The Lost and Damned (EFLC.exe 1.1.2.0).
+> **1.1.0 beta.** Driven with a Thrustmaster T248 in GTA IV (1.0.7.0), The Lost and Damned (EFLC.exe 1.1.2.0)
+> and the Complete Edition (GTAIV.exe 1.2.0.43, all three stories).
 > Other wheels and game versions: reports are very welcome (open an issue with your wheel and the log).
 
 ## Features
@@ -38,7 +39,8 @@ which runs on IV-SDK .NET.
 | EFLC.exe (TLAD / TBoGT) | 1.1.2.0 | tested in game |
 | GTAIV.exe | 1.0.7.0 | tested in game |
 | GTAIV.exe | 1.0.8.0 | not tested |
-| GTAIV.exe Complete Edition (Steam / Rockstar Launcher) | 1.2.0.x | not tested |
+| GTAIV.exe Complete Edition (IV, TLAD, TBoGT in one exe) | 1.2.0.43 | tested in game |
+| GTAIV.exe Complete Edition, current Steam / Rockstar Launcher build | 1.2.0.59 | not tested yet |
 
 If a version is not supported, the patcher still works but the mod switches the missing part off and says
 so in `WheelModCE.log`; it never patches code it isn't sure about.

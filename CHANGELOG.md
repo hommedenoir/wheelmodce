@@ -1,5 +1,11 @@
 # Changelog
 
+## 1.1.0-beta (2026-12-02)
+- Complete Edition support: GTAIV.exe 1.2.0.43 (IV, TLAD and TBoGT from the same exe), no downgrade needed.
+  Second set of code signatures for the 1.2 build; the mod picks the right one at start-up.
+- Tested in 1.2.0.43 with a Thrustmaster T248: steering, pedals, gearbox, force feedback, display, buttons, motorbikes
+- 1.0.7.0 and EFLC 1.1.2.0 work as before
+
 ## 1.0.0-beta (2026-12-01)
 First public test release.
 - Patcher: adds WheelModCE.dll to GTAIV.exe / EFLC.exe, backup + restore

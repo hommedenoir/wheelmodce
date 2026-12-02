@@ -26,7 +26,7 @@ A small patcher adds one line to GTAIV.exe / EFLC.exe so the game loads WheelMod
 Thrustmaster: put "Overall strength" and "Constant" at 100% in the Control Panel and tune FfbGain in WheelModCE.ini.
 
 [b]Tested[/b]
-Thrustmaster T248 in GTA IV (GTAIV.exe 1.0.7.0) and The Lost and Damned (EFLC.exe 1.1.2.0). Other wheels and game versions: please post your experience together with WheelModCE.log.
+Thrustmaster T248 in GTA IV (GTAIV.exe 1.0.7.0), The Lost and Damned (EFLC.exe 1.1.2.0) and the Complete Edition (GTAIV.exe 1.2.0.43). The newest Steam build 1.2.0.59 is not tested yet. Other wheels and game versions: please post your experience together with WheelModCE.log.
 
 [b]Source[/b]
 github.com/hommedenoir/wheelmodce - PolyForm Noncommercial 1.0.0.

@@ -1,4 +1,4 @@
-WheelModCE 1.0.0 beta - install
+WheelModCE 1.1.0 beta - install
 ================================
 
 You need: GTA IV and/or Episodes from Liberty City, and a steering wheel.
