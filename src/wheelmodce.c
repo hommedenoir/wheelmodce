@@ -16,20 +16,23 @@ typedef unsigned char u8;
 /* ---------- car / ped layout (same in GTAIV.exe 1.0.7.0 and EFLC.exe 1.1.2.0, from IV-SDK) ---- */
 #define V_MATRIX     0x20     /* CEntity::m_pMatrix, position at +0x30 */
 #define V_ENGINE_RPM 0x688
-#define V_HANDLING   0xE18
-#define V_DRIVER     0xFA0
-#define V_GAS        0x10C8
-#define V_BRAKE      0x10CC
-#define V_STEER      0x10D8   /* m_fSteerActual */
-#define V_GEAR       0x10E0
-#define V_CLUTCH     0x10F0
+/* Complete Edition 1.2 moved everything from about car+0xDC0 up by -0x50 (g_vd = 0x50 there, 0 on 1.0.7.0/EFLC) */
+int g_vd, g_pid;
+#define V_HANDLING   (0xE18-g_vd)
+#define V_DRIVER     (0xFA0-g_vd)
+#define V_GAS        (0x10C8-g_vd)
+#define V_BRAKE      (0x10CC-g_vd)
+#define V_STEER      (0x10D8-g_vd)   /* m_fSteerActual */
+#define V_GEAR       (0x10E0-g_vd)
+#define V_CLUTCH     (0x10F0-g_vd)
+#define V_FLAGS      (0xF64-g_vd)
 #define H_DRIVEGEARS 0x40
 #define H_STEERLOCK  0x84
 #define H_TRACTION_LAT 0x9C
-#define V_WHEELS     0xFD0    /* CVehicleWheel*, count at +0xFD4, wheel size 0x170, flags at +0x164 */
-#define V_WHEELCOUNT 0xFD4
+#define V_WHEELS     (0xFD0-g_vd)    /* CVehicleWheel*, count at +0xFD4, wheel size 0x170, flags at +0x164 */
+#define V_WHEELCOUNT (0xFD4-g_vd)
 #define P_PLAYERINFO 0x228
-#define PI_CONTROL   0x4BC    /* non-zero = game has taken control away (cutscene, arrest, ...) */
+#define PI_CONTROL   (0x4BC+g_pid)   /* non-zero = game has taken control away (cutscene, arrest, ...) */
 
 /* ---------- small helpers (no C library) ---------- */
 static float fabsf_(float x){ return x<0?-x:x; }
@@ -215,7 +218,7 @@ static float steer_in(void){ float s,a; if(C.ax_steer<0) return 0; s=axis01(C.ax
 static u8 *g_text; static unsigned long g_textlen; static void **g_pdev;
 static void *(__cdecl *g_find_player)(void);
 void *g_orig_process;                     /* used by the asm stub */
-static u8 *g_up, *g_down; static int g_gear_patch_ok;
+static u8 *g_up, *g_down; static int g_gear_patch_ok, g_v12;
 /* GTA's gear selection (runs in the physics step, not inside our hook) jumps to these stubs at
    its "shift up" and "shift down" decisions. They skip the shift only for g_block_car, the
    player's car while it is driven with the wheel in sequential mode; every other car shifts as usual. */
@@ -276,7 +279,7 @@ static void ffb_frame(u8 *veh, u8 *hd, float steer_rad, float lockdeg, float hal
 
 static void snap(u8 *veh, float *o){ u8 *t=veh+V_GEAR;
     o[0]=*(unsigned short*)t; o[1]=*(unsigned short*)(t+2); o[2]=*(float*)(t+4); o[3]=*(float*)(t+0x10);
-    o[4]=*(float*)(t+0x14); o[5]=*(float*)(veh+V_GAS); o[6]=*(float*)(veh+V_BRAKE); o[7]=(float)((*(unsigned*)(veh+0xF64))&0xFF); }
+    o[4]=*(float*)(t+0x14); o[5]=*(float*)(veh+V_GAS); o[6]=*(float*)(veh+V_BRAKE); o[7]=(float)((*(unsigned*)(veh+V_FLAGS))&0xFF); }
 void __cdecl wm_pre(u8 *veh){ if(veh==s_car&&s_active_frame) snap(veh,snap_pre); }
 
 /* after CAutomobile::Process: our steering and pedals overwrite the game's */
@@ -569,6 +572,17 @@ __asm__(
 "  jmp *_g_up_cont\n"
 "1:\n"
 "  jmp *_g_up_skip\n"
+/* 1.2: "movzx eax,byte [esi+0x40] / cmp edi,eax / jge skip" (6 bytes) is replaced */
+".globl _wm_up_stub12\n"
+"_wm_up_stub12:\n"
+"  cmpl _g_block_trans, %ecx\n"
+"  je 3f\n"
+"  movzbl 0x40(%esi), %eax\n"
+"  cmpl %eax, %edi\n"
+"  jge 3f\n"
+"  jmp *_g_up_cont\n"
+"3:\n"
+"  jmp *_g_up_skip\n"
 ".globl _wm_down_stub\n"
 "_wm_down_stub:\n"
 "  cmpl _g_block_trans, %ecx\n"
@@ -578,7 +592,7 @@ __asm__(
 "  jmp *_g_down_cont\n"
 "2:\n"
 "  jmp *_g_down_skip\n");
-extern void wm_up_stub(void); extern void wm_down_stub(void);
+extern void wm_up_stub(void); extern void wm_up_stub12(void); extern void wm_down_stub(void);
 
 /* ---------- start-up ---------- */
 static u8 *find(const wm_sig *s){
@@ -598,19 +612,28 @@ static void start(void){
     for(i=0;i<nsec;i++,sh+=40) if(sh[0]=='.'&&sh[1]=='t'&&sh[2]=='e'&&sh[3]=='x'&&sh[4]=='t'){ g_text=base+*(unsigned*)(sh+12); g_textlen=*(unsigned*)(sh+8); break; }
     if(!g_text){ logl("No code section found - mod stays off.",0); return; }
     logl("Looking for the game's code:",0);
-    site=find(&WM_SIG_CAR_PROCESS); fp=find(&WM_SIG_FIND_PLAYER);
-    { u8 *d=find(&WM_SIG_D3D_DEVICE); if(d) g_pdev=*(void***)d; }
-    g_up=find(&WM_SIG_SHIFT_UP); g_down=find(&WM_SIG_SHIFT_DOWN);
+    site=find(&WM_SIG_CAR_PROCESS);
+    if(site){ fp=find(&WM_SIG_FIND_PLAYER);
+        { u8 *d=find(&WM_SIG_D3D_DEVICE); if(d) g_pdev=*(void***)d; }
+        g_up=find(&WM_SIG_SHIFT_UP); g_down=find(&WM_SIG_SHIFT_DOWN); }
+    else { logl("Not 1.0.7.0 / EFLC code - trying the Complete Edition 1.2 layout:",0);
+        site=find(&WM_SIG_CAR_PROCESS12); fp=find(&WM_SIG_FIND_PLAYER12);
+        { u8 *d=find(&WM_SIG_D3D_DEVICE12); if(d) g_pdev=*(void***)d; }
+        g_up=find(&WM_SIG_SHIFT_UP12); g_down=find(&WM_SIG_SHIFT_DOWN12);
+        if(site){ g_v12=1; g_vd=0x50; g_pid=0x0C; logl("Game layout: Complete Edition 1.2",0); } }
     if(!site||!fp||*site!=0xE8){ logl("Cannot hook the car processing - mod stays off for this game version.",0); return; }
     g_find_player=(void*(__cdecl*)(void))fp;
 
-    /* "cmp eax,esi / jge skip" (shift up) and "cmp dx,1 / jle skip" (shift down) -> jmp to our stubs */
-    if(g_up&&g_down&&g_up[0]==0x0F&&g_up[1]==0x8D&&g_down[0]==0x7E&&g_down[-4]==0x66&&g_down[-3]==0x83&&g_down[-2]==0xFA&&g_down[-1]==0x01){
+    /* shift up: 1.0.7.0 "cmp eax,esi / jge skip" (jge is 6 bytes), 1.2 "movzx eax,[esi+0x40] / cmp edi,eax / jge short skip";
+       shift down (both): "cmp dx,1 / jle skip" -> jmp to our stubs */
+    if(g_up&&g_down&&g_down[0]==0x7E&&g_down[-4]==0x66&&g_down[-3]==0x83&&g_down[-2]==0xFA&&g_down[-1]==0x01&&
+       ((!g_v12&&g_up[0]==0x0F&&g_up[1]==0x8D)||(g_v12&&g_up[0]==0x0F&&g_up[1]==0xB6&&g_up[6]==0x7D))){
         u8 *dsite=g_down-4;
-        g_up_skip=g_up+6+*(int*)(g_up+2); g_up_cont=g_up+6;
+        if(!g_v12){ g_up_skip=g_up+6+*(int*)(g_up+2); g_up_cont=g_up+6; }
+        else { g_up_skip=g_up+8+(signed char)g_up[7]; g_up_cont=g_up+8; }
         g_down_skip=g_down+2+(signed char)g_down[1]; g_down_cont=g_down+2;
         if(VirtualProtect(g_up,6,PAGE_EXECUTE_READWRITE,&old)&&VirtualProtect(dsite,6,PAGE_EXECUTE_READWRITE,&old)){
-            g_up[0]=0xE9; *(int*)(g_up+1)=(int)((u8*)wm_up_stub-(g_up+5)); g_up[5]=0x90;
+            g_up[0]=0xE9; *(int*)(g_up+1)=(int)((u8*)(g_v12?wm_up_stub12:wm_up_stub)-(g_up+5)); g_up[5]=0x90;
             dsite[0]=0xE9; *(int*)(dsite+1)=(int)((u8*)wm_down_stub-(dsite+5)); dsite[5]=0x90;
             FlushInstructionCache(GetCurrentProcess(),g_up,6); FlushInstructionCache(GetCurrentProcess(),dsite,6);
             g_gear_patch_ok=1; }
@@ -625,7 +648,7 @@ static void start(void){
     FlushInstructionCache(GetCurrentProcess(),site,5);
     logl("Hook installed. The wheel is looked for once the game is running.",0);
     /* motorbikes: their processing calls the same function; send it through the same stub */
-    { u8 *bs=find(&WM_SIG_BIKE_PROCESS);
+    { u8 *bs=find(g_v12?&WM_SIG_BIKE_PROCESS12:&WM_SIG_BIKE_PROCESS);
       if(bs&&*bs==0xE8&&bs+5+*(int*)(bs+1)==(u8*)g_orig_process&&VirtualProtect(bs,5,PAGE_EXECUTE_READWRITE,&old)){
           *(int*)(bs+1)=(int)((u8*)wm_car_stub-(bs+5)); VirtualProtect(bs,5,old,&old); FlushInstructionCache(GetCurrentProcess(),bs,5);
           logl("Motorbikes: hooked too",0); }

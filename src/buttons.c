@@ -11,6 +11,7 @@
 #include "buttons.h"
 
 typedef unsigned char u8;
+extern int g_vd;   /* 0 on 1.0.7.0/EFLC, 0x50 on Complete Edition 1.2 (fields moved down) */
 enum { A_NONE, A_HORN, A_HAZARDS, A_IND_L, A_IND_R, A_LIGHTS, A_SIREN, A_INTERIOR, A_WHEEL, A_KEY, A_INPUTS };
 static struct { int action; int vk; int held, was; } M[36];      /* 0..31 buttons, 32..35 POV up/right/down/left */
 static int g_inputs_toggle; static int g_horn_vk='G', g_last, g_toggle, g_ind, g_haz, g_lights, g_interior, g_blink_start, g_last_ind;
@@ -67,7 +68,7 @@ void buttons_check_toggle(unsigned buttons,unsigned pov){   /* while the wheel i
     int i; for(i=0;i<36;i++){ int down=i<32?((buttons>>i)&1):pov_dir(pov,i-32); if(down&&!M[i].was&&M[i].action==A_WHEEL) g_toggle=1; M[i].was=down; }
 }
 void buttons_update(u8 *veh,unsigned buttons,unsigned pov,int new_car){
-    int i; DWORD now=GetTickCount(); u8 *f3=veh+0xF6C;
+    int i; DWORD now=GetTickCount(); u8 *f3=veh+0xF6C-g_vd;
     if(new_car){ g_ind=0; g_haz=0; g_lights=0; g_interior=0; }
     for(i=0;i<36;i++){
         int down=i<32?((buttons>>i)&1):pov_dir(pov,i-32), act=M[i].action;
@@ -76,8 +77,8 @@ void buttons_update(u8 *veh,unsigned buttons,unsigned pov,int new_car){
             case A_HAZARDS: g_haz=!g_haz; break;
             case A_IND_L: g_ind=g_ind==-1?0:-1; break;
             case A_IND_R: g_ind=g_ind==1?0:1; break;
-            case A_LIGHTS: g_lights=(g_lights+1)%3; veh[0x1112]=(u8)((veh[0x1112]&~3)|(g_lights==1?2:(g_lights==2?1:0))); break;
-            case A_SIREN: if(veh[0xF6E]&0x20){ if((veh[0xF69]&0x10)&&!(veh[0xF69]&0x20)) veh[0xF69]&=0x8F; else veh[0xF69]=(u8)((veh[0xF69]&0x9F)|0x10); } break;
+            case A_LIGHTS: g_lights=(g_lights+1)%3; veh[0x1112-g_vd]=(u8)((veh[0x1112-g_vd]&~3)|(g_lights==1?2:(g_lights==2?1:0))); break;
+            case A_SIREN: if(veh[0xF6E-g_vd]&0x20){ if((veh[0xF69-g_vd]&0x10)&&!(veh[0xF69-g_vd]&0x20)) veh[0xF69-g_vd]&=0x8F; else veh[0xF69-g_vd]=(u8)((veh[0xF69-g_vd]&0x9F)|0x10); } break;
             case A_INTERIOR: g_interior=!g_interior; if(g_interior) *f3|=0x10; else *f3&=~0x10; break;
             case A_WHEEL: g_toggle=1; break;
             case A_INPUTS: g_inputs_toggle=1; break;
@@ -90,7 +91,7 @@ void buttons_update(u8 *veh,unsigned buttons,unsigned pov,int new_car){
     /* hazards and indicators are written every frame (the game would switch them off);
        the side flags alone light steadily, so they are blinked here: 0.4 s on, 0.4 s off */
     if(g_ind!=g_last_ind){ g_blink_start=(int)now; g_last_ind=g_ind; }
-    { int lit=((now-(DWORD)g_blink_start)/400)%2==0; u8 *fl=veh+0xF6B;
+    { int lit=((now-(DWORD)g_blink_start)/400)%2==0; u8 *fl=veh+0xF6B-g_vd;
       if(g_haz||g_ind||(*f3&0x03)||(*fl&0x80)){
           *f3=(u8)((*f3&~0x03)|(g_haz?0x02:0)|(!g_haz&&g_ind==1&&lit?0x01:0));
           *fl=(u8)((*fl&~0x80)|(!g_haz&&g_ind==-1&&lit?0x80:0)); } }
