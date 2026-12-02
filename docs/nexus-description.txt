@@ -1,5 +1,5 @@
 [size=5][b]WheelModCE[/b][/size]
-Steering wheel, pedals, manual gearbox and force feedback for GTA IV and Episodes from Liberty City - without IV-SDK .NET, ScriptHook or an ASI loader.
+Steering wheel, pedals, manual gearbox and force feedback for GTA IV, Episodes from Liberty City and the Complete Edition - without IV-SDK .NET, ScriptHook or an ASI loader.
 
 [b]Features[/b]
 [list]
@@ -19,14 +19,14 @@ A small patcher adds one line to GTAIV.exe / EFLC.exe so the game loads WheelMod
 [b]Install[/b]
 [list=1]
 [*]Close the game
-[*]Copy WheelModCE-Patcher.exe and WheelModCE.dll next to GTAIV.exe (TLAD/TBoGT: next to EFLC.exe)
+[*]Copy WheelModCE-Patcher.exe and WheelModCE.dll next to GTAIV.exe (old TLAD/TBoGT: next to EFLC.exe; Complete Edition: GTAIV.exe covers all three stories)
 [*]Run WheelModCE-Patcher.exe once
 [*]Start the game, sit in a car, move the wheel
 [/list]
 Thrustmaster: put "Overall strength" and "Constant" at 100% in the Control Panel and tune FfbGain in WheelModCE.ini.
 
 [b]Tested[/b]
-Thrustmaster T248 in GTA IV (GTAIV.exe 1.0.7.0), The Lost and Damned (EFLC.exe 1.1.2.0) and the Complete Edition (GTAIV.exe 1.2.0.43). The newest Steam build 1.2.0.59 is not tested yet. Other wheels and game versions: please post your experience together with WheelModCE.log.
+Thrustmaster T248 in GTA IV (GTAIV.exe 1.0.7.0), The Lost and Damned (EFLC.exe 1.1.2.0) and the Complete Edition (GTAIV.exe 1.2.0.43). The newest Steam build 1.2.0.59 is not tested yet - please post your experience together with WheelModCE.log, also for other wheels.
 
 [b]Source[/b]
 github.com/hommedenoir/wheelmodce - PolyForm Noncommercial 1.0.0.
